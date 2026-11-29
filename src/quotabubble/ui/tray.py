@@ -7,7 +7,8 @@ from PySide6.QtGui import QAction, QDesktopServices
 from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon, QWidget
 
 from quotabubble.app.logging_setup import LOG_DIR
-from quotabubble.ui.icon import app_icon
+from quotabubble.platform import show_notification as platform_show_notification
+from quotabubble.ui.icon import app_icon, app_icon_path
 
 
 class TrayIcon(QSystemTrayIcon):
@@ -79,4 +80,7 @@ class TrayIcon(QSystemTrayIcon):
         icon: QSystemTrayIcon.MessageIcon = QSystemTrayIcon.MessageIcon.Information,
         timeout_ms: int = 10_000,
     ) -> None:
-        self.showMessage(title, message, icon, timeout_ms)
+        if platform_show_notification(title, message, app_icon_path()):
+            return
+        resolved = self.icon() if icon == QSystemTrayIcon.MessageIcon.Information else icon
+        self.showMessage(title, message, resolved, timeout_ms)

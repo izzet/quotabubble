@@ -100,3 +100,83 @@ def test_launch_at_login_does_not_touch_the_registry_when_packaged(
     monkeypatch.setattr(windows.winreg, "OpenKey", fail)
 
     windows.set_launch_at_login(enabled)
+
+
+def test_configure_app_identity_sets_aumid_and_registry_when_unpackaged(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: object
+) -> None:
+    from pathlib import Path
+
+    from quotabubble.platform import windows
+
+    aumids: list[str] = []
+    written: list[tuple[str, str]] = []
+
+    class _FakeShell32:
+        def SetCurrentProcessExplicitAppUserModelID(self, value: str) -> int:
+            aumids.append(value)
+            return 0
+
+    monkeypatch.setattr(windows, "is_packaged", lambda: False)
+    monkeypatch.setattr(windows, "_shell32", _FakeShell32())
+    monkeypatch.setattr(windows.winreg, "CreateKey", lambda *args: _FakeKey())
+    monkeypatch.setattr(
+        windows.winreg, "SetValueEx", lambda key, name, _r, _t, value: written.append((name, value))
+    )
+
+    icon = Path(str(tmp_path)) / "app-icon.png"
+    windows.configure_app_identity(icon)
+
+    assert aumids == [windows.AUMID]
+    assert written == [("DisplayName", "QuotaBubble"), ("IconUri", str(icon))]
+
+
+def test_configure_app_identity_skips_when_packaged(monkeypatch: pytest.MonkeyPatch) -> None:
+    from quotabubble.platform import windows
+
+    def fail(*args: object) -> None:
+        raise AssertionError("a packaged app must not register an unpackaged AUMID")
+
+    monkeypatch.setattr(windows, "is_packaged", lambda: True)
+    monkeypatch.setattr(windows.winreg, "CreateKey", fail)
+
+    windows.configure_app_identity()
+
+
+def test_show_notification_launches_winrt_toast(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from base64 import b64decode
+
+    from quotabubble.platform import windows
+
+    launched: list[list[str]] = []
+
+    class _ImmediateThread:
+        def __init__(self, *, target: object, daemon: bool = False) -> None:
+            self._target = target
+
+        def start(self) -> None:
+            self._target()
+
+    monkeypatch.setattr(windows, "is_packaged", lambda: False)
+    monkeypatch.setattr(windows.threading, "Thread", _ImmediateThread)
+    monkeypatch.setattr(windows.subprocess, "run", lambda cmd, **_kw: launched.append(cmd))
+
+    assert windows.show_notification("QuotaBubble", "5h & 'weekly' <ok>") is True
+    assert len(launched) == 1
+    script = b64decode(launched[0][-1]).decode("utf-16le")
+    assert "CreateToastNotifier('izzet.quotabubble')" in script
+    assert "&lt;ok&gt;" in script
+
+
+def test_show_notification_returns_false_on_thread_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    from quotabubble.platform import windows
+
+    def fail(*_args: object, **_kwargs: object) -> None:
+        raise RuntimeError("cannot start thread")
+
+    monkeypatch.setattr(windows, "is_packaged", lambda: True)
+    monkeypatch.setattr(windows.threading, "Thread", fail)
+
+    assert windows.show_notification("QuotaBubble", "hello") is False

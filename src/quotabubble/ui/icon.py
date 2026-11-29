@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+from pathlib import Path
+
+from platformdirs import user_cache_path
 from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QColor, QIcon, QPainter, QPen, QPixmap
 
@@ -37,3 +40,11 @@ def app_icon() -> QIcon:
     for size in (16, 24, 32, 48, 64, 128, 256):
         icon.addPixmap(_pixmap(size))
     return icon
+
+
+def app_icon_path(cache_dir: Path | None = None) -> Path | None:
+    target = (cache_dir or user_cache_path("quotabubble", appauthor=False)) / "app-icon.png"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if not _pixmap(48).save(str(target), "PNG"):
+        return None
+    return target
