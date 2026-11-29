@@ -1,11 +1,7 @@
 from __future__ import annotations
 
 import ctypes
-import html
-import subprocess
-import threading
 import winreg
-from base64 import b64encode
 from ctypes import wintypes
 from pathlib import Path
 
@@ -68,42 +64,12 @@ def configure_app_identity(icon_path: Path | None = None) -> None:
 def show_notification(
     title: str, message: str, icon_path: Path | None = None
 ) -> bool:
-    """Send a native Windows WinRT toast notification using the app's AUMID."""
-    toast_xml = (
-        '<toast><visual><binding template="ToastGeneric">'
-        f"<text>{html.escape(title)}</text><text>{html.escape(message)}</text>"
-        "</binding></visual></toast>"
-    )
-    notifier = (
-        "[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier()"
-        if is_packaged()
-        else f"[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('{AUMID}')"
-    )
-    ps = (
-        "[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, "
-        "ContentType = WindowsRuntime] | Out-Null\n"
-        "[Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, "
-        "ContentType = WindowsRuntime] | Out-Null\n"
-        "$xml = New-Object Windows.Data.Xml.Dom.XmlDocument\n"
-        f"$xml.LoadXml('{toast_xml.replace(chr(39), chr(39) * 2)}')\n"
-        "$toast = [Windows.UI.Notifications.ToastNotification]::new($xml)\n"
-        f"{notifier}.Show($toast)"
-    )
-    encoded = b64encode(ps.encode("utf-16le")).decode("ascii")
-    cmd = ["powershell", "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded]
-
-    def _run() -> None:
-        subprocess.run(
-            cmd,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            creationflags=subprocess.CREATE_NO_WINDOW,
-        )
-
-    try:
-        threading.Thread(target=_run, daemon=True).start()
-    except RuntimeError:
+    """Send a native Windows toast notification via windows-toasts using the app AUMID."""
+    if is_packaged():
         return False
+    from windows_toasts import Toast, WindowsToaster
+
+    WindowsToaster(AUMID).show_toast(Toast([title, message]))
     return True
 
 

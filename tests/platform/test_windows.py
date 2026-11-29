@@ -143,40 +143,40 @@ def test_configure_app_identity_skips_when_packaged(monkeypatch: pytest.MonkeyPa
     windows.configure_app_identity()
 
 
-def test_show_notification_launches_winrt_toast(
+def test_show_notification_sends_toast_via_windows_toasts(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from base64 import b64decode
+    from types import SimpleNamespace
 
     from quotabubble.platform import windows
 
-    launched: list[list[str]] = []
+    sent: list[tuple[str, list[str]]] = []
 
-    class _ImmediateThread:
-        def __init__(self, *, target: object, daemon: bool = False) -> None:
-            self._target = target
+    class _FakeToast:
+        def __init__(self, text_fields: list[str]) -> None:
+            self.text_fields = text_fields
 
-        def start(self) -> None:
-            self._target()
+    class _FakeToaster:
+        def __init__(self, aumid: str) -> None:
+            self._aumid = aumid
+
+        def show_toast(self, toast: _FakeToast) -> None:
+            sent.append((self._aumid, list(toast.text_fields)))
 
     monkeypatch.setattr(windows, "is_packaged", lambda: False)
-    monkeypatch.setattr(windows.threading, "Thread", _ImmediateThread)
-    monkeypatch.setattr(windows.subprocess, "run", lambda cmd, **_kw: launched.append(cmd))
+    monkeypatch.setitem(
+        sys.modules,
+        "windows_toasts",
+        SimpleNamespace(Toast=_FakeToast, WindowsToaster=_FakeToaster),
+    )
 
-    assert windows.show_notification("QuotaBubble", "5h & 'weekly' <ok>") is True
-    assert len(launched) == 1
-    script = b64decode(launched[0][-1]).decode("utf-16le")
-    assert "CreateToastNotifier('izzet.quotabubble')" in script
-    assert "&lt;ok&gt;" in script
+    assert windows.show_notification("QuotaBubble", "5h: 80% used") is True
+    assert sent == [(windows.AUMID, ["QuotaBubble", "5h: 80% used"])]
 
 
-def test_show_notification_returns_false_on_thread_error(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_show_notification_skips_when_packaged(monkeypatch: pytest.MonkeyPatch) -> None:
     from quotabubble.platform import windows
 
-    def fail(*_args: object, **_kwargs: object) -> None:
-        raise RuntimeError("cannot start thread")
-
     monkeypatch.setattr(windows, "is_packaged", lambda: True)
-    monkeypatch.setattr(windows.threading, "Thread", fail)
 
     assert windows.show_notification("QuotaBubble", "hello") is False
