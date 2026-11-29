@@ -15,11 +15,12 @@ def test_app_icon_includes_a_high_resolution_variant(qapp: object) -> None:
     assert 256 in sizes
 
 
-def test_app_icon_path_writes_png_once(qapp: object, tmp_path: Path) -> None:
+def test_app_icon_path_writes_ico_once(qapp: object, tmp_path: Path) -> None:
     path = app_icon_path(tmp_path)
 
-    assert path == tmp_path / "app-icon.png"
+    assert path == tmp_path / "app-icon.ico"
     assert path.is_file()
+    assert path.read_bytes()[:4] == b"\x00\x00\x01\x00"
     assert app_icon_path(tmp_path) == path
 
 

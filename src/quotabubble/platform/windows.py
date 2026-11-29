@@ -54,11 +54,10 @@ def configure_app_identity(icon_path: Path | None = None) -> None:
     """Register an explicit AUMID so Windows toasts show QuotaBubble instead of Python."""
     if is_packaged():
         return
+    from windows_toasts.register_hkey_aumid import register_hkey
+
     _shell32.SetCurrentProcessExplicitAppUserModelID(AUMID)
-    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, AUMID_KEY) as key:
-        winreg.SetValueEx(key, "DisplayName", 0, winreg.REG_SZ, APP_NAME)
-        if icon_path is not None:
-            winreg.SetValueEx(key, "IconUri", 0, winreg.REG_SZ, str(icon_path))
+    register_hkey(AUMID, APP_NAME, icon_path)
 
 
 def show_notification(
@@ -67,9 +66,9 @@ def show_notification(
     """Send a native Windows toast notification via windows-toasts using the app AUMID."""
     if is_packaged():
         return False
-    from windows_toasts import Toast, WindowsToaster
+    from windows_toasts import InteractableWindowsToaster, Toast
 
-    WindowsToaster(AUMID).show_toast(Toast([title, message]))
+    InteractableWindowsToaster(APP_NAME, notifierAUMID=AUMID).show_toast(Toast([title, message]))
     return True
 
 

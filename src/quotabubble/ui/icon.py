@@ -1,10 +1,13 @@
 from __future__ import annotations
 
+import struct
 from pathlib import Path
 
 from platformdirs import user_cache_path
-from PySide6.QtCore import QRectF, Qt
+from PySide6.QtCore import QBuffer, QRectF, Qt
 from PySide6.QtGui import QColor, QIcon, QPainter, QPen, QPixmap
+
+ICO_SIZES = (16, 24, 32, 48, 64, 128, 256)
 
 
 def _pixmap(size: int) -> QPixmap:
@@ -37,14 +40,35 @@ def _pixmap(size: int) -> QPixmap:
 
 def app_icon() -> QIcon:
     icon = QIcon()
-    for size in (16, 24, 32, 48, 64, 128, 256):
+    for size in ICO_SIZES:
         icon.addPixmap(_pixmap(size))
     return icon
 
 
+def _ico_bytes() -> bytes:
+    images: list[tuple[int, bytes]] = []
+    for size in ICO_SIZES:
+        buffer = QBuffer()
+        buffer.open(QBuffer.OpenModeFlag.WriteOnly)
+        _pixmap(size).toImage().save(buffer, "PNG")
+        images.append((size, bytes(buffer.data())))
+    header = struct.pack("<HHH", 0, 1, len(images))
+    offset = 6 + 16 * len(images)
+    entries = bytearray()
+    data = bytearray()
+    for size, blob in images:
+        dimension = 0 if size >= 256 else size
+        entries.extend(
+            struct.pack("<BBBBHHII", dimension, dimension, 0, 0, 1, 32, len(blob), offset)
+        )
+        offset += len(blob)
+        data.extend(blob)
+    return header + bytes(entries) + bytes(data)
+
+
 def app_icon_path(cache_dir: Path | None = None) -> Path | None:
-    target = (cache_dir or user_cache_path("quotabubble", appauthor=False)) / "app-icon.png"
-    target.parent.mkdir(parents=True, exist_ok=True)
-    if not _pixmap(48).save(str(target), "PNG"):
-        return None
+    target = (cache_dir or user_cache_path("quotabubble", appauthor=False)) / "app-icon.ico"
+    if not target.exists():
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(_ico_bytes())
     return target
