@@ -3,6 +3,7 @@ from __future__ import annotations
 import ctypes
 import winreg
 from ctypes import wintypes
+from pathlib import Path
 
 from PySide6.QtWidgets import QWidget
 
@@ -13,11 +14,14 @@ WS_EX_TOOLWINDOW = 0x00000080
 WS_EX_APPWINDOW = 0x00040000
 WS_EX_NOACTIVATE = 0x08000000
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
+AUMID = "izzet.quotabubble"
+AUMID_KEY = rf"Software\Classes\AppUserModelId\{AUMID}"
 APP_NAME = "QuotaBubble"
 APPMODEL_ERROR_NO_PACKAGE = 15700
 
 _user32 = ctypes.windll.user32
 _kernel32 = ctypes.windll.kernel32
+_shell32 = ctypes.windll.shell32
 
 if ctypes.sizeof(ctypes.c_void_p) == 8:
     _get_window_long = _user32.GetWindowLongPtrW
@@ -35,6 +39,8 @@ _kernel32.GetCurrentPackageFullName.argtypes = [
     wintypes.LPWSTR,
 ]
 _kernel32.GetCurrentPackageFullName.restype = ctypes.c_long
+_shell32.SetCurrentProcessExplicitAppUserModelID.argtypes = [wintypes.LPCWSTR]
+_shell32.SetCurrentProcessExplicitAppUserModelID.restype = ctypes.c_long
 
 
 def is_packaged() -> bool:
@@ -42,6 +48,28 @@ def is_packaged() -> bool:
     length = wintypes.UINT(0)
     result = _kernel32.GetCurrentPackageFullName(ctypes.byref(length), None)
     return result != APPMODEL_ERROR_NO_PACKAGE
+
+
+def configure_app_identity(icon_path: Path | None = None) -> None:
+    """Register an explicit AUMID so Windows toasts show QuotaBubble instead of Python."""
+    if is_packaged():
+        return
+    from windows_toasts.register_hkey_aumid import register_hkey
+
+    _shell32.SetCurrentProcessExplicitAppUserModelID(AUMID)
+    register_hkey(AUMID, APP_NAME, icon_path)
+
+
+def show_notification(
+    title: str, message: str, icon_path: Path | None = None
+) -> bool:
+    """Send a native Windows toast notification via windows-toasts using the app AUMID."""
+    if is_packaged():
+        return False
+    from windows_toasts import InteractableWindowsToaster, Toast
+
+    InteractableWindowsToaster(APP_NAME, notifierAUMID=AUMID).show_toast(Toast([title, message]))
+    return True
 
 
 def configure_window(widget: QWidget) -> None:

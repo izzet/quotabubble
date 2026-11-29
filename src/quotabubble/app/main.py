@@ -20,9 +20,9 @@ from quotabubble.app.providers import (
 )
 from quotabubble.app.settings import Settings
 from quotabubble.app.state import AppState
-from quotabubble.platform import set_launch_at_login
+from quotabubble.platform import configure_app_identity, set_launch_at_login
 from quotabubble.ui.bubble import BubbleWindow
-from quotabubble.ui.icon import app_icon
+from quotabubble.ui.icon import app_icon, app_icon_path
 from quotabubble.ui.settings_dialog import SettingsDialog
 from quotabubble.ui.tray import TrayIcon
 
@@ -36,6 +36,7 @@ def main() -> None:
     app = QApplication(sys.argv)
     app.setApplicationName("QuotaBubble")
     app.setWindowIcon(app_icon())
+    configure_app_identity(app_icon_path())
     app.setQuitOnLastWindowClosed(False)
 
     setup_logging()

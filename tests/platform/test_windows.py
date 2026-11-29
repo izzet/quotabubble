@@ -100,3 +100,96 @@ def test_launch_at_login_does_not_touch_the_registry_when_packaged(
     monkeypatch.setattr(windows.winreg, "OpenKey", fail)
 
     windows.set_launch_at_login(enabled)
+
+
+def test_configure_app_identity_sets_aumid_and_registers_hkey_when_unpackaged(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: object
+) -> None:
+    from pathlib import Path
+    from types import SimpleNamespace
+
+    from quotabubble.platform import windows
+
+    aumids: list[str] = []
+    registered: list[tuple[str, str, object]] = []
+
+    class _FakeShell32:
+        def SetCurrentProcessExplicitAppUserModelID(self, value: str) -> int:
+            aumids.append(value)
+            return 0
+
+    monkeypatch.setattr(windows, "is_packaged", lambda: False)
+    monkeypatch.setattr(windows, "_shell32", _FakeShell32())
+    monkeypatch.setitem(
+        sys.modules,
+        "windows_toasts.register_hkey_aumid",
+        SimpleNamespace(
+            register_hkey=lambda app_id, app_name, icon_path=None: registered.append(
+                (app_id, app_name, icon_path)
+            )
+        ),
+    )
+
+    icon = Path(str(tmp_path)) / "app-icon.ico"
+    windows.configure_app_identity(icon)
+
+    assert aumids == [windows.AUMID]
+    assert registered == [(windows.AUMID, "QuotaBubble", icon)]
+
+
+def test_configure_app_identity_skips_when_packaged(monkeypatch: pytest.MonkeyPatch) -> None:
+    from types import SimpleNamespace
+
+    from quotabubble.platform import windows
+
+    def fail(*args: object) -> None:
+        raise AssertionError("a packaged app must not register an unpackaged AUMID")
+
+    monkeypatch.setattr(windows, "is_packaged", lambda: True)
+    monkeypatch.setitem(
+        sys.modules,
+        "windows_toasts.register_hkey_aumid",
+        SimpleNamespace(register_hkey=fail),
+    )
+
+    windows.configure_app_identity()
+
+
+def test_show_notification_sends_toast_via_windows_toasts(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from types import SimpleNamespace
+
+    from quotabubble.platform import windows
+
+    sent: list[tuple[str, str | None, list[str]]] = []
+
+    class _FakeToast:
+        def __init__(self, text_fields: list[str]) -> None:
+            self.text_fields = text_fields
+
+    class _FakeToaster:
+        def __init__(self, app_text: str, *, notifierAUMID: str | None = None) -> None:
+            self._app_text = app_text
+            self._aumid = notifierAUMID
+
+        def show_toast(self, toast: _FakeToast) -> None:
+            sent.append((self._app_text, self._aumid, list(toast.text_fields)))
+
+    monkeypatch.setattr(windows, "is_packaged", lambda: False)
+    monkeypatch.setitem(
+        sys.modules,
+        "windows_toasts",
+        SimpleNamespace(Toast=_FakeToast, InteractableWindowsToaster=_FakeToaster),
+    )
+
+    assert windows.show_notification("QuotaBubble", "5h: 80% used") is True
+    assert sent == [("QuotaBubble", windows.AUMID, ["QuotaBubble", "5h: 80% used"])]
+
+
+def test_show_notification_skips_when_packaged(monkeypatch: pytest.MonkeyPatch) -> None:
+    from quotabubble.platform import windows
+
+    monkeypatch.setattr(windows, "is_packaged", lambda: True)
+
+    assert windows.show_notification("QuotaBubble", "hello") is False
