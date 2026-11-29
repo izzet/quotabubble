@@ -157,7 +157,15 @@ jobs:
         run: |
           $version = $env:GITHUB_REF_NAME -replace '^v', ''
           $zip = "https://github.com/izzet/quotabubble/releases/download/v$version/QuotaBubble-windows-x64.zip"
-          .\komac.exe update Izzet.QuotaBubble -v $version -u $zip --submit --token $env:WINGET_TOKEN
+          $out = Join-Path $env:RUNNER_TEMP "winget-manifests"
+          .\komac.exe update Izzet.QuotaBubble -v $version -u $zip -o $out --token $env:WINGET_TOKEN
+          $installer = Get-ChildItem -Path $out -Recurse -Filter "*.installer.yaml" | Select-Object -First 1
+          $yaml = Get-Content -Raw $installer.FullName
+          if ($yaml -notmatch '(?m)^\s*PortableCommandAlias:') {
+            $yaml = $yaml -replace '(?m)^(- RelativeFilePath: QuotaBubble\.exe\r?\n)', "`$1  PortableCommandAlias: quotabubble`n"
+            Set-Content -NoNewline -Path $installer.FullName -Value $yaml
+          }
+          .\komac.exe submit $installer.DirectoryName --yes --token $env:WINGET_TOKEN
 
   chocolatey:
     needs: github-release
