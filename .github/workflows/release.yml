@@ -157,7 +157,7 @@ jobs:
         run: |
           $version = $env:GITHUB_REF_NAME -replace '^v', ''
           $zip = "https://github.com/izzet/quotabubble/releases/download/v$version/QuotaBubble-windows-x64.zip"
-          .\komac.exe update Izzet.QuotaBubble -v $version -u $zip --submit --token $env:WINGET_TOKEN
+          python scripts/update_winget.py --version $version --url $zip --komac .\komac.exe
 
   chocolatey:
     needs: github-release
