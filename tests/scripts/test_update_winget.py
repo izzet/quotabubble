@@ -15,6 +15,7 @@ ensure_portable_alias = module.ensure_portable_alias
 submit_update = module.submit_update
 
 SAMPLE_INSTALLER = (
+    "# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.28.0.schema.json\n"
     "PackageIdentifier: Izzet.QuotaBubble\n"
     "NestedInstallerType: portable\n"
     "NestedInstallerFiles:\n"
@@ -23,9 +24,10 @@ SAMPLE_INSTALLER = (
 )
 
 
-def test_ensure_portable_alias_inserts_lowercase_alias() -> None:
+def test_ensure_portable_alias_inserts_lowercase_alias_and_preserves_comments() -> None:
     updated = ensure_portable_alias(SAMPLE_INSTALLER)
 
+    assert updated.startswith("# yaml-language-server:")
     assert (
         "- RelativeFilePath: QuotaBubble.exe\n"
         "  PortableCommandAlias: quotabubble\n"

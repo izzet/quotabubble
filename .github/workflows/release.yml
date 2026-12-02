@@ -144,6 +144,12 @@ jobs:
         shell: pwsh
         run: Write-Output "WINGET_TOKEN is not set; skipping winget submission."
 
+      - uses: actions/checkout@v7
+        if: env.WINGET_TOKEN != ''
+
+      - uses: astral-sh/setup-uv@v10.2.0
+        if: env.WINGET_TOKEN != ''
+
       - name: Download komac
         if: env.WINGET_TOKEN != ''
         shell: pwsh
@@ -157,7 +163,7 @@ jobs:
         run: |
           $version = $env:GITHUB_REF_NAME -replace '^v', ''
           $zip = "https://github.com/izzet/quotabubble/releases/download/v$version/QuotaBubble-windows-x64.zip"
-          python scripts/update_winget.py --version $version --url $zip --komac .\komac.exe
+          uv run --no-project --with ruamel-yaml python scripts/update_winget.py --version $version --url $zip --komac .\komac.exe
 
   chocolatey:
     needs: github-release

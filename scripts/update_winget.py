@@ -1,27 +1,30 @@
 from __future__ import annotations
 
 import argparse
+import io
 import os
-import re
 import subprocess
 import tempfile
 from pathlib import Path
 
+from ruamel.yaml import YAML
+
 PACKAGE_ID = "Izzet.QuotaBubble"
+EXE_NAME = "QuotaBubble.exe"
 ALIAS = "quotabubble"
-_ALIAS_RE = re.compile(r"^\s*PortableCommandAlias:", re.MULTILINE)
-_EXE_LINE_RE = re.compile(r"^(- RelativeFilePath: QuotaBubble\.exe)(\r?\n)", re.MULTILINE)
 
 
 def ensure_portable_alias(yaml_text: str, alias: str = ALIAS) -> str:
     """Ensure ``PortableCommandAlias`` is set on the QuotaBubble.exe entry."""
-    if _ALIAS_RE.search(yaml_text):
-        return yaml_text
-    return _EXE_LINE_RE.sub(
-        rf"\1\2  PortableCommandAlias: {alias}\2",
-        yaml_text,
-        count=1,
-    )
+    yaml = YAML(typ="rt")
+    yaml.preserve_quotes = True
+    data = yaml.load(yaml_text)
+    for entry in data.get("NestedInstallerFiles") or []:
+        if isinstance(entry, dict) and entry.get("RelativeFilePath") == EXE_NAME:
+            entry.setdefault("PortableCommandAlias", alias)
+    buf = io.StringIO()
+    yaml.dump(data, buf)
+    return buf.getvalue()
 
 
 def submit_update(komac: Path, version: str, url: str, token: str) -> None:
