@@ -139,13 +139,12 @@ jobs:
     env:
       WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
     steps:
+      - uses: actions/checkout@v7
+
       - name: Skip when WINGET_TOKEN is not configured
         if: env.WINGET_TOKEN == ''
         shell: pwsh
         run: Write-Output "WINGET_TOKEN is not set; skipping winget submission."
-
-      - uses: actions/checkout@v7
-        if: env.WINGET_TOKEN != ''
 
       - uses: astral-sh/setup-uv@v10.2.0
         if: env.WINGET_TOKEN != ''
