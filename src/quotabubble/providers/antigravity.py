@@ -444,8 +444,6 @@ class AntigravityProvider:
     ) -> tuple[list[UsageWindow], str | None]:
         load = self._load(client, base, headers)
         plan = load.plan_name()
-        if plan is not None and plan.casefold() == self.display_name.casefold():
-            plan = None
         project = load.project or None
         if project:
             try:

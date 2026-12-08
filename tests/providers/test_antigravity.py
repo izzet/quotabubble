@@ -80,7 +80,7 @@ def test_summary_prefers_the_gemini_group() -> None:
     assert snapshot.status is ProviderStatus.OK
     assert [window.label for window in snapshot.windows] == ["5h", "Weekly"]
     assert [round(window.used_pct, 1) for window in snapshot.windows] == [40.0, 75.0]
-    assert snapshot.plan is None
+    assert snapshot.plan == "Antigravity"
 
 
 def test_shows_a_non_redundant_tier_name() -> None:
@@ -224,12 +224,18 @@ def test_plan_falls_back_to_the_current_tier_without_a_paid_name(
     assert snapshot.plan == "Gemini Code Assist Standard"
 
 
-def test_redundant_paid_tier_name_is_hidden() -> None:
+def test_free_account_shows_the_current_tier_name() -> None:
     snapshot = _fetch_with(
-        {"paidTier": {"name": "Antigravity"}},
+        {"currentTier": {"id": "free-tier", "name": "Antigravity"}},
         _summary(),
         _models_response(_models()),
     )
+
+    assert snapshot.plan == "Antigravity"
+
+
+def test_no_tier_information_leaves_the_plan_empty() -> None:
+    snapshot = _fetch_with({}, _summary(), _models_response(_models()))
 
     assert snapshot.plan is None
 
