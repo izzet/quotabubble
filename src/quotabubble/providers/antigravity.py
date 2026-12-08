@@ -16,7 +16,6 @@ from quotabubble.providers.base import (
     ProviderStatus,
     UsageSnapshot,
     UsageWindow,
-    format_plan,
 )
 
 CREDENTIAL_TARGET = "gemini:antigravity"
@@ -75,6 +74,18 @@ class _Tier(BaseModel):
 class _LoadResponse(BaseModel):
     project: str | None = Field(default=None, alias="cloudaicompanionProject")
     current_tier: _Tier | None = Field(default=None, alias="currentTier")
+    paid_tier: _Tier | None = Field(default=None, alias="paidTier")
+
+    def plan_name(self) -> str | None:
+        """The subscription name, preferring the paid tier over the product tier.
+
+        `currentTier` is the product ("Antigravity") and stays the same however the
+        account is subscribed; `paidTier` is what changes with the subscription.
+        """
+        for tier in (self.paid_tier, self.current_tier):
+            if tier is not None and tier.name and tier.name.strip():
+                return tier.name.strip()
+        return None
 
 
 class _Bucket(BaseModel):
@@ -239,7 +250,8 @@ def _is_gemini_group(group: _Group) -> bool:
     )
 
 
-def _windows_from_summary(response: _SummaryResponse) -> list[UsageWindow]:
+def _windows_from_summary(response: _SummaryResponse) -> tuple[list[UsageWindow], bool]:
+    """Windows from the summary, and whether they came from a Gemini group."""
     fallback: list[UsageWindow] | None = None
     for group in response.groups:
         windows = _windows_from_group(group)
@@ -247,10 +259,10 @@ def _windows_from_summary(response: _SummaryResponse) -> list[UsageWindow]:
             continue
         windows.sort(key=lambda window: _WINDOW_ORDER.get(window.key, 2))
         if _is_gemini_group(group):
-            return windows
+            return windows, True
         if fallback is None:
             fallback = windows
-    return fallback or []
+    return fallback or [], False
 
 
 def _best_model_window(response: _ModelsResponse) -> list[UsageWindow]:
@@ -273,6 +285,25 @@ def _best_model_window(response: _ModelsResponse) -> list[UsageWindow]:
     if not candidates:
         return []
     return [max(candidates, key=lambda window: window.used_pct)]
+
+
+def _with_model_session(
+    windows: list[UsageWindow], model_windows: list[UsageWindow]
+) -> list[UsageWindow]:
+    """Fold per-model usage into the summary's 5h window, keeping the busier of the two.
+
+    Used when the summary has no Gemini group (it only lists, say, Claude and GPT), so
+    Gemini usage and reset times would otherwise never show.
+    """
+    if not model_windows:
+        return windows
+    model = model_windows[0]
+    existing = next((window for window in windows if window.key == model.key), None)
+    if existing is None:
+        return [model, *windows]
+    if model.used_pct <= existing.used_pct:
+        return windows
+    return [model if window is existing else window for window in windows]
 
 
 class AntigravityProvider:
@@ -412,14 +443,16 @@ class AntigravityProvider:
         self, client: httpx2.Client, base: str, headers: dict[str, str]
     ) -> tuple[list[UsageWindow], str | None]:
         load = self._load(client, base, headers)
-        plan = format_plan(load.current_tier.name) if load.current_tier else None
-        if plan is not None and plan.casefold() == self.display_name.casefold():
-            plan = None
+        plan = load.plan_name()
         project = load.project or None
         if project:
             try:
-                windows = self._quota_summary(client, base, headers, project)
+                windows, has_gemini = self._quota_summary(client, base, headers, project)
                 if windows:
+                    if not has_gemini:
+                        windows = self._with_model_usage(
+                            client, base, headers, project, windows
+                        )
                     return windows, plan
             except _AuthError:
                 raise
@@ -441,10 +474,27 @@ class AntigravityProvider:
 
     def _quota_summary(
         self, client: httpx2.Client, base: str, headers: dict[str, str], project: str
-    ) -> list[UsageWindow]:
+    ) -> tuple[list[UsageWindow], bool]:
         body = {"project": project}
         data = self._post(client, f"{base}/v1internal:retrieveUserQuotaSummary", headers, body)
         return _windows_from_summary(_SummaryResponse.model_validate(data))
+
+    def _with_model_usage(
+        self,
+        client: httpx2.Client,
+        base: str,
+        headers: dict[str, str],
+        project: str,
+        windows: list[UsageWindow],
+    ) -> list[UsageWindow]:
+        try:
+            model_windows = self._available_models(client, base, headers, project)
+        except _AuthError:
+            raise
+        except (httpx2.HTTPError, ValueError):
+            # The summary is already usable; per-model data only refines it.
+            return windows
+        return _with_model_session(windows, model_windows)
 
     def _available_models(
         self,

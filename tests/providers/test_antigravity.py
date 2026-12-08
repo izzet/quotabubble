@@ -13,7 +13,7 @@ from quotabubble.providers.antigravity import (
     _scan_client_ids,
     _scan_client_secrets,
 )
-from quotabubble.providers.base import Provider, ProviderStatus
+from quotabubble.providers.base import Provider, ProviderStatus, UsageSnapshot
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
 
@@ -80,7 +80,7 @@ def test_summary_prefers_the_gemini_group() -> None:
     assert snapshot.status is ProviderStatus.OK
     assert [window.label for window in snapshot.windows] == ["5h", "Weekly"]
     assert [round(window.used_pct, 1) for window in snapshot.windows] == [40.0, 75.0]
-    assert snapshot.plan is None
+    assert snapshot.plan == "Antigravity"
 
 
 def test_shows_a_non_redundant_tier_name() -> None:
@@ -133,6 +133,186 @@ def _models() -> str:
 
 def _summary() -> str:
     return (FIXTURES / "antigravity_quota_summary.json").read_text(encoding="utf-8")
+
+
+def _no_gemini_summary() -> str:
+    return (FIXTURES / "antigravity_quota_summary_no_gemini.json").read_text(encoding="utf-8")
+
+
+def _gemini_models(remaining: float = 0.982) -> str:
+    return json.dumps(
+        {
+            "models": {
+                "gemini-3-flash": {
+                    "quotaInfo": {
+                        "remainingFraction": remaining,
+                        "resetTime": "2026-12-09T01:51:48Z",
+                    }
+                },
+                "claude-sonnet-5-5-low": {
+                    "quotaInfo": {
+                        "remainingFraction": 1,
+                        "resetTime": "2026-12-09T03:25:52Z",
+                    }
+                },
+            }
+        }
+    )
+
+
+def _tier_handler(
+    load: dict[str, object],
+    summary: str,
+    models: Callable[[httpx2.Request], httpx2.Response],
+) -> Callable[[httpx2.Request], httpx2.Response]:
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        path = request.url.path
+        if path.endswith("loadCodeAssist"):
+            return httpx2.Response(200, json={"cloudaicompanionProject": "proj-1", **load})
+        if path.endswith("retrieveUserQuotaSummary"):
+            return httpx2.Response(200, text=summary)
+        if path.endswith("fetchAvailableModels"):
+            return models(request)
+        return httpx2.Response(404)
+
+    return handler
+
+
+def _fetch_with(
+    load: dict[str, object],
+    summary: str,
+    models: Callable[[httpx2.Request], httpx2.Response],
+) -> UsageSnapshot:
+    provider = AntigravityProvider(
+        credential_reader=_reader(_credentials()),
+        client=_client(_tier_handler(load, summary, models)),
+    )
+    return provider.fetch()
+
+
+def _models_response(text: str) -> Callable[[httpx2.Request], httpx2.Response]:
+    return lambda request: httpx2.Response(200, text=text)
+
+
+def test_paid_tier_name_is_the_plan() -> None:
+    snapshot = _fetch_with(
+        {
+            "currentTier": {"id": "free-tier", "name": "Antigravity"},
+            "paidTier": {"id": "g1-pro-tier", "name": "Google AI Pro"},
+        },
+        _summary(),
+        _models_response(_models()),
+    )
+
+    assert snapshot.plan == "Google AI Pro"
+
+
+@pytest.mark.parametrize(
+    "paid_tier",
+    [None, {}, {"name": ""}, {"name": "   "}],
+    ids=["absent", "empty", "blank", "whitespace"],
+)
+def test_plan_falls_back_to_the_current_tier_without_a_paid_name(
+    paid_tier: dict[str, object] | None,
+) -> None:
+    load: dict[str, object] = {"currentTier": {"name": "Gemini Code Assist Standard"}}
+    if paid_tier is not None:
+        load["paidTier"] = paid_tier
+
+    snapshot = _fetch_with(load, _summary(), _models_response(_models()))
+
+    assert snapshot.plan == "Gemini Code Assist Standard"
+
+
+def test_free_account_shows_the_current_tier_name() -> None:
+    snapshot = _fetch_with(
+        {"currentTier": {"id": "free-tier", "name": "Antigravity"}},
+        _summary(),
+        _models_response(_models()),
+    )
+
+    assert snapshot.plan == "Antigravity"
+
+
+def test_no_tier_information_leaves_the_plan_empty() -> None:
+    snapshot = _fetch_with({}, _summary(), _models_response(_models()))
+
+    assert snapshot.plan is None
+
+
+def test_gemini_usage_from_models_when_summary_has_no_gemini_group() -> None:
+    """The reported bug: Gemini usage and reset were invisible behind a Claude-only group."""
+    snapshot = _fetch_with(
+        {}, _no_gemini_summary(), _models_response(_gemini_models())
+    )
+
+    assert snapshot.status is ProviderStatus.OK
+    assert [window.label for window in snapshot.windows] == ["5h", "Weekly"]
+    session, weekly = snapshot.windows
+    assert round(session.used_pct, 1) == 1.8
+    assert session.resets_at is not None
+    assert round(weekly.used_pct, 1) == 10.0
+
+
+def test_summary_window_wins_when_it_is_busier_than_the_models() -> None:
+    summary = json.dumps(
+        {
+            "groups": [
+                {
+                    "displayName": "Claude and GPT models",
+                    "buckets": [{"window": "5h", "remainingFraction": 0.3}],
+                }
+            ]
+        }
+    )
+
+    snapshot = _fetch_with({}, summary, _models_response(_gemini_models()))
+
+    assert [round(window.used_pct, 1) for window in snapshot.windows] == [70.0]
+
+
+def test_models_add_a_5h_window_when_the_summary_has_only_weekly() -> None:
+    summary = json.dumps(
+        {
+            "groups": [
+                {
+                    "displayName": "Claude and GPT models",
+                    "buckets": [{"window": "weekly", "remainingFraction": 0.5}],
+                }
+            ]
+        }
+    )
+
+    snapshot = _fetch_with({}, summary, _models_response(_gemini_models()))
+
+    assert [window.label for window in snapshot.windows] == ["5h", "Weekly"]
+
+
+def test_summary_is_kept_when_models_report_no_quota() -> None:
+    snapshot = _fetch_with(
+        {}, _no_gemini_summary(), _models_response(json.dumps({"models": {}}))
+    )
+
+    assert [window.label for window in snapshot.windows] == ["5h", "Weekly"]
+    assert [round(window.used_pct, 1) for window in snapshot.windows] == [0.0, 10.0]
+
+
+@pytest.mark.parametrize("status", [400, 404, 500, 503])
+def test_summary_is_kept_when_the_models_call_fails(status: int) -> None:
+    snapshot = _fetch_with(
+        {}, _no_gemini_summary(), lambda request: httpx2.Response(status)
+    )
+
+    assert snapshot.status is ProviderStatus.OK
+    assert [window.label for window in snapshot.windows] == ["5h", "Weekly"]
+
+
+def test_models_call_rejecting_auth_reports_expired() -> None:
+    snapshot = _fetch_with(
+        {}, _no_gemini_summary(), lambda request: httpx2.Response(401)
+    )
+
+    assert snapshot.status is ProviderStatus.EXPIRED
 
 
 def _timeout(request: httpx2.Request) -> httpx2.Response:
