@@ -12,6 +12,7 @@ from ruamel.yaml import YAML
 PACKAGE_ID = "Izzet.QuotaBubble"
 EXE_NAME = "QuotaBubble.exe"
 ALIAS = "quotabubble"
+KOMAC_TIMEOUT_SECONDS = 300
 
 
 def ensure_portable_alias(yaml_text: str, alias: str = ALIAS) -> str:
@@ -27,11 +28,21 @@ def ensure_portable_alias(yaml_text: str, alias: str = ALIAS) -> str:
     return buf.getvalue()
 
 
+def _run_komac(command: list[str]) -> None:
+    """Run komac without a console to prompt on, and never wait on it forever."""
+    subprocess.run(
+        command,
+        check=True,
+        stdin=subprocess.DEVNULL,
+        timeout=KOMAC_TIMEOUT_SECONDS,
+    )
+
+
 def submit_update(komac: Path, version: str, url: str, token: str) -> None:
     """Generate winget manifests with komac, enforce the lowercase alias, and submit."""
     with tempfile.TemporaryDirectory(prefix="quotabubble-winget-") as tmp:
         out = Path(tmp)
-        subprocess.run(
+        _run_komac(
             [
                 str(komac),
                 "update",
@@ -42,18 +53,15 @@ def submit_update(komac: Path, version: str, url: str, token: str) -> None:
                 url,
                 "-o",
                 str(out),
+                "--exit",
                 "--token",
                 token,
-            ],
-            check=True,
+            ]
         )
         installer = next(out.rglob("*.installer.yaml"))
         updated = ensure_portable_alias(installer.read_text(encoding="utf-8"))
         installer.write_text(updated, encoding="utf-8")
-        subprocess.run(
-            [str(komac), "submit", str(installer.parent), "--yes", "--token", token],
-            check=True,
-        )
+        _run_komac([str(komac), "submit", str(installer.parent), "--yes", "--token", token])
 
 
 def main(argv: list[str] | None = None) -> int:
