@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Callable
 from pathlib import Path
 
@@ -8,6 +9,7 @@ import httpx2
 import pytest
 
 from quotabubble.app.runtime import PollingRuntime
+from quotabubble.providers import antigravity
 from quotabubble.providers.antigravity import (
     AntigravityProvider,
     _scan_client_ids,
@@ -192,6 +194,62 @@ def _fetch_with(
 
 def _models_response(text: str) -> Callable[[httpx2.Request], httpx2.Response]:
     return lambda request: httpx2.Response(200, text=text)
+
+
+_HUB_AGENT = re.compile(r"^antigravity/hub/\d+\.\d+\.\d+ (windows|darwin|linux)/(amd64|arm64)$")
+
+
+def test_requests_identify_as_the_hub_client() -> None:
+    """The reported bug: with a bare `antigravity` agent the summary has no Gemini group."""
+    agents: list[str] = []
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        agents.append(request.headers["user-agent"])
+        return _tier_handler({}, _summary(), _models_response(_models()))(request)
+
+    AntigravityProvider(
+        credential_reader=_reader(_credentials()), client=_client(handler)
+    ).fetch()
+
+    assert agents
+    assert all(_HUB_AGENT.match(agent) for agent in agents)
+
+
+def test_gemini_weekly_comes_from_the_summary_for_a_hub_client() -> None:
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        if request.url.path.endswith("retrieveUserQuotaSummary") and not _HUB_AGENT.match(
+            request.headers["user-agent"]
+        ):
+            return httpx2.Response(200, text=_no_gemini_summary())
+        return _tier_handler({}, _summary(), _models_response(_models()))(request)
+
+    snapshot = AntigravityProvider(
+        credential_reader=_reader(_credentials()), client=_client(handler)
+    ).fetch()
+
+    assert [window.label for window in snapshot.windows] == ["5h", "Weekly"]
+    assert [round(window.used_pct, 1) for window in snapshot.windows] == [40.0, 75.0]
+    assert all(window.resets_at is not None for window in snapshot.windows)
+
+
+@pytest.mark.parametrize(
+    ("sys_platform", "platform_tag", "expected"),
+    [
+        ("win32", "win-amd64", "windows/amd64"),
+        ("win32", "win-arm64", "windows/arm64"),
+        ("darwin", "macosx-14.0-arm64", "darwin/arm64"),
+        ("darwin", "macosx-13.0-x86_64", "darwin/amd64"),
+        ("linux", "linux-aarch64", "linux/arm64"),
+        ("linux", "linux-x86_64", "linux/amd64"),
+        ("freebsd14", "freebsd-14.0-amd64", "linux/amd64"),
+    ],
+)
+def test_user_agent_names_the_platform_and_architecture(
+    sys_platform: str, platform_tag: str, expected: str
+) -> None:
+    assert antigravity._hub_agent(sys_platform, platform_tag) == (
+        f"antigravity/hub/{antigravity.HUB_VERSION} {expected}"
+    )
 
 
 def test_paid_tier_name_is_the_plan() -> None:

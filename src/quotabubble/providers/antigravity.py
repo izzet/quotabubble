@@ -3,6 +3,8 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import sys
+import sysconfig
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime, timedelta
 from functools import lru_cache
@@ -24,7 +26,10 @@ ENDPOINTS = (
     "https://daily-cloudcode-pa.sandbox.googleapis.com",
     "https://cloudcode-pa.googleapis.com",
 )
-USER_AGENT = "antigravity"
+# The quota service decides which groups to return from the client identity, and gates the
+# Gemini group (with its weekly limit) on the Hub version: older versions only get the
+# Claude and GPT group. Raise this if Gemini quota disappears from the summary again.
+HUB_VERSION = "2.38.0"
 REQUEST_TIMEOUT_SECONDS = 20.0
 GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token"
 EXPIRY_SKEW_SECONDS = 60
@@ -33,6 +38,18 @@ _WINDOW_ORDER = {"session": 0, "weekly": 1}
 _DISPLAY_MODEL_PREFIXES = ("gemini", "claude", "gpt", "image", "imagen")
 _CLIENT_SUFFIX = b".apps.googleusercontent.com"
 _SECRET_PREFIX = b"GOCSPX-"
+
+
+def _hub_agent(sys_platform: str, platform_tag: str) -> str:
+    """The Hub client identity the quota service expects: `antigravity/hub/2.38.0 windows/amd64`."""
+    system = {"win32": "windows", "darwin": "darwin"}.get(sys_platform, "linux")
+    tag = platform_tag.lower()
+    arch = "arm64" if "arm64" in tag or "aarch64" in tag else "amd64"
+    return f"antigravity/hub/{HUB_VERSION} {system}/{arch}"
+
+
+def _user_agent() -> str:
+    return _hub_agent(sys.platform, sysconfig.get_platform())
 
 
 class _AuthError(Exception):
@@ -418,7 +435,7 @@ class AntigravityProvider:
         headers = {
             "Authorization": f"Bearer {token}",
             "Content-Type": "application/json",
-            "User-Agent": USER_AGENT,
+            "User-Agent": _user_agent(),
         }
         auth_error = False
         last_error: Exception | None = None
