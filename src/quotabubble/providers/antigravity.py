@@ -2,9 +2,9 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
-import sys
-import sysconfig
+import subprocess
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime, timedelta
 from functools import lru_cache
@@ -26,10 +26,11 @@ ENDPOINTS = (
     "https://daily-cloudcode-pa.sandbox.googleapis.com",
     "https://cloudcode-pa.googleapis.com",
 )
-# The quota service decides which groups to return from the client identity, and gates the
-# Gemini group (with its weekly limit) on the Hub version: older versions only get the
-# Claude and GPT group. Raise this if Gemini quota disappears from the summary again.
-HUB_VERSION = "2.38.0"
+# The quota service decides which groups to return from the client identity: it only
+# includes the Gemini group (with its weekly limit) for a recent enough client, so we
+# identify as the installed `agy` rather than a version baked in here.
+AGY_VERSION_TIMEOUT_SECONDS = 5.0
+FALLBACK_USER_AGENT = "antigravity"
 REQUEST_TIMEOUT_SECONDS = 20.0
 GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token"
 EXPIRY_SKEW_SECONDS = 60
@@ -38,18 +39,6 @@ _WINDOW_ORDER = {"session": 0, "weekly": 1}
 _DISPLAY_MODEL_PREFIXES = ("gemini", "claude", "gpt", "image", "imagen")
 _CLIENT_SUFFIX = b".apps.googleusercontent.com"
 _SECRET_PREFIX = b"GOCSPX-"
-
-
-def _hub_agent(sys_platform: str, platform_tag: str) -> str:
-    """The Hub client identity the quota service expects: `antigravity/hub/2.38.0 windows/amd64`."""
-    system = {"win32": "windows", "darwin": "darwin"}.get(sys_platform, "linux")
-    tag = platform_tag.lower()
-    arch = "arm64" if "arm64" in tag or "aarch64" in tag else "amd64"
-    return f"antigravity/hub/{HUB_VERSION} {system}/{arch}"
-
-
-def _user_agent() -> str:
-    return _hub_agent(sys.platform, sysconfig.get_platform())
 
 
 class _AuthError(Exception):
@@ -207,6 +196,43 @@ def _agy_paths() -> list[Path]:
     return paths
 
 
+_VERSION_PATTERN = re.compile(r"(?<![0-9.])([0-9]+[.][0-9]+[.][0-9]+)(?![0-9])")
+
+
+def _agy_version(path: Path) -> str | None:
+    """The version `agy --version` reports, or None if it cannot be run or read."""
+    # The lowercase literal `true` is required; `1` is ignored. It stops a version check
+    # from starting a CLI self-update.
+    environment = {**os.environ, "AGY_CLI_DISABLE_AUTO_UPDATE": "true"}
+    try:
+        completed = subprocess.run(
+            [str(path), "--version"],
+            capture_output=True,
+            text=True,
+            timeout=AGY_VERSION_TIMEOUT_SECONDS,
+            env=environment,
+            stdin=subprocess.DEVNULL,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if completed.returncode != 0:
+        return None
+    match = _VERSION_PATTERN.search(completed.stdout)
+    return match.group(1) if match else None
+
+
+@lru_cache(maxsize=1)
+def _discover_agy_version() -> str | None:
+    """The installed `agy` version, looked up once per run."""
+    for path in _agy_paths():
+        version = _agy_version(path)
+        if version:
+            return version
+    return None
+
+
 @lru_cache(maxsize=1)
 def _discover_oauth_clients() -> tuple[tuple[str, str], ...]:
     for path in _agy_paths():
@@ -332,10 +358,12 @@ class AntigravityProvider:
         self,
         credential_reader: Callable[[str], bytes | None] | None = None,
         oauth_clients_provider: Callable[[], Sequence[tuple[str, str]]] | None = None,
+        agy_version_provider: Callable[[], str | None] | None = None,
         client: httpx2.Client | None = None,
     ) -> None:
         self._read_credential = credential_reader or read_generic_credential
         self._oauth_clients_provider = oauth_clients_provider or _discover_oauth_clients
+        self._agy_version_provider = agy_version_provider or _discover_agy_version
         self._client = client
 
     def detect(self) -> bool:
@@ -429,13 +457,17 @@ class AntigravityProvider:
                 return access_token
         return None
 
+    def _user_agent(self) -> str:
+        version = self._agy_version_provider()
+        return f"antigravity/cli/{version}" if version else FALLBACK_USER_AGENT
+
     def _fetch_all(
         self, client: httpx2.Client, token: str
     ) -> tuple[list[UsageWindow], str | None]:
         headers = {
             "Authorization": f"Bearer {token}",
             "Content-Type": "application/json",
-            "User-Agent": _user_agent(),
+            "User-Agent": self._user_agent(),
         }
         auth_error = False
         last_error: Exception | None = None

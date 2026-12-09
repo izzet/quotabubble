@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import re
+import subprocess
 from collections.abc import Callable
 from pathlib import Path
 
@@ -196,28 +197,62 @@ def _models_response(text: str) -> Callable[[httpx2.Request], httpx2.Response]:
     return lambda request: httpx2.Response(200, text=text)
 
 
-_HUB_AGENT = re.compile(r"^antigravity/hub/\d+\.\d+\.\d+ (windows|darwin|linux)/(amd64|arm64)$")
+_CLI_AGENT = re.compile(r"antigravity/cli/[0-9]+[.][0-9]+[.][0-9]+")
+_REAL_DISCOVER_AGY_VERSION = antigravity._discover_agy_version
 
 
-def test_requests_identify_as_the_hub_client() -> None:
-    """The reported bug: with a bare `antigravity` agent the summary has no Gemini group."""
-    agents: list[str] = []
+@pytest.fixture(autouse=True)
+def _installed_agy(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep tests off the real `agy`: pretend a fixed version is installed."""
+    monkeypatch.setattr(antigravity, "_discover_agy_version", lambda: "1.5.26")
 
+
+@pytest.fixture
+def real_discovery() -> Callable[[], str | None]:
+    _REAL_DISCOVER_AGY_VERSION.cache_clear()
+    yield _REAL_DISCOVER_AGY_VERSION
+    _REAL_DISCOVER_AGY_VERSION.cache_clear()
+
+
+def _recording_handler(
+    agents: list[str],
+) -> Callable[[httpx2.Request], httpx2.Response]:
     def handler(request: httpx2.Request) -> httpx2.Response:
         agents.append(request.headers["user-agent"])
         return _tier_handler({}, _summary(), _models_response(_models()))(request)
 
+    return handler
+
+
+def test_requests_identify_as_the_installed_agy() -> None:
+    agents: list[str] = []
+
     AntigravityProvider(
-        credential_reader=_reader(_credentials()), client=_client(handler)
+        credential_reader=_reader(_credentials()),
+        agy_version_provider=lambda: "1.7.3",
+        client=_client(_recording_handler(agents)),
     ).fetch()
 
     assert agents
-    assert all(_HUB_AGENT.match(agent) for agent in agents)
+    assert set(agents) == {"antigravity/cli/1.7.3"}
 
 
-def test_gemini_weekly_comes_from_the_summary_for_a_hub_client() -> None:
+def test_default_identity_uses_the_discovered_agy_version() -> None:
+    agents: list[str] = []
+
+    AntigravityProvider(
+        credential_reader=_reader(_credentials()),
+        client=_client(_recording_handler(agents)),
+    ).fetch()
+
+    assert set(agents) == {"antigravity/cli/1.5.26"}
+
+
+def test_gemini_weekly_comes_from_the_summary_for_an_agy_identity() -> None:
+    """The reported bug: with a bare agent the summary has no Gemini group."""
+
     def handler(request: httpx2.Request) -> httpx2.Response:
-        if request.url.path.endswith("retrieveUserQuotaSummary") and not _HUB_AGENT.match(
+        if request.url.path.endswith("retrieveUserQuotaSummary") and not _CLI_AGENT.fullmatch(
             request.headers["user-agent"]
         ):
             return httpx2.Response(200, text=_no_gemini_summary())
@@ -232,24 +267,124 @@ def test_gemini_weekly_comes_from_the_summary_for_a_hub_client() -> None:
     assert all(window.resets_at is not None for window in snapshot.windows)
 
 
+def test_without_agy_it_uses_a_bare_agent_and_the_model_quota() -> None:
+    agents: list[str] = []
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        agents.append(request.headers["user-agent"])
+        return _tier_handler(
+            {}, _no_gemini_summary(), _models_response(_gemini_models())
+        )(request)
+
+    snapshot = AntigravityProvider(
+        credential_reader=_reader(_credentials()),
+        agy_version_provider=lambda: None,
+        client=_client(handler),
+    ).fetch()
+
+    assert set(agents) == {antigravity.FALLBACK_USER_AGENT}
+    assert snapshot.status is ProviderStatus.OK
+    assert round(snapshot.windows[0].used_pct, 1) == 1.8
+
+
+def _completed(stdout: str, returncode: int = 0) -> subprocess.CompletedProcess[str]:
+    return subprocess.CompletedProcess(["agy"], returncode, stdout=stdout, stderr="")
+
+
 @pytest.mark.parametrize(
-    ("sys_platform", "platform_tag", "expected"),
+    ("stdout", "expected"),
     [
-        ("win32", "win-amd64", "windows/amd64"),
-        ("win32", "win-arm64", "windows/arm64"),
-        ("darwin", "macosx-14.0-arm64", "darwin/arm64"),
-        ("darwin", "macosx-13.0-x86_64", "darwin/amd64"),
-        ("linux", "linux-aarch64", "linux/arm64"),
-        ("linux", "linux-x86_64", "linux/amd64"),
-        ("freebsd14", "freebsd-14.0-amd64", "linux/amd64"),
+        ("1.5.26" + chr(10), "1.5.26"),
+        ("agy version 1.5.26 (build 7)" + chr(10), "1.5.26"),
+        ("v2.0.1", "2.0.1"),
+        ("unknown", None),
+        ("", None),
+        ("1.5", None),
     ],
 )
-def test_user_agent_names_the_platform_and_architecture(
-    sys_platform: str, platform_tag: str, expected: str
+def test_agy_version_is_read_from_its_output(
+    monkeypatch: pytest.MonkeyPatch, stdout: str, expected: str | None
 ) -> None:
-    assert antigravity._hub_agent(sys_platform, platform_tag) == (
-        f"antigravity/hub/{antigravity.HUB_VERSION} {expected}"
+    monkeypatch.setattr(antigravity.subprocess, "run", lambda *a, **k: _completed(stdout))
+
+    assert antigravity._agy_version(Path("agy")) == expected
+
+
+def test_agy_version_ignores_a_failing_command(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        antigravity.subprocess, "run", lambda *a, **k: _completed("1.5.26", returncode=1)
     )
+
+    assert antigravity._agy_version(Path("agy")) is None
+
+
+@pytest.mark.parametrize(
+    "error",
+    [OSError("not found"), subprocess.TimeoutExpired(["agy"], 5)],
+    ids=["os-error", "timeout"],
+)
+def test_agy_version_is_none_when_it_cannot_run(
+    monkeypatch: pytest.MonkeyPatch, error: Exception
+) -> None:
+    def fail(*args: object, **kwargs: object) -> subprocess.CompletedProcess[str]:
+        raise error
+
+    monkeypatch.setattr(antigravity.subprocess, "run", fail)
+
+    assert antigravity._agy_version(Path("agy")) is None
+
+
+def test_agy_version_runs_quietly_and_bounded(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: dict[str, object] = {}
+
+    def run(args: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        seen["args"] = args
+        seen.update(kwargs)
+        return _completed("1.5.26")
+
+    monkeypatch.setattr(antigravity.subprocess, "run", run)
+
+    antigravity._agy_version(Path("agy"))
+
+    assert seen["args"] == ["agy", "--version"]
+    assert seen["timeout"] == antigravity.AGY_VERSION_TIMEOUT_SECONDS
+    assert seen["stdin"] is subprocess.DEVNULL
+    assert seen["env"]["AGY_CLI_DISABLE_AUTO_UPDATE"] == "true"  # type: ignore[index]
+
+
+def test_discovery_uses_the_first_agy_that_reports_a_version(
+    monkeypatch: pytest.MonkeyPatch, real_discovery: Callable[[], str | None]
+) -> None:
+    versions = {Path("first"): None, Path("second"): "1.5.26", Path("third"): "9.9.9"}
+    monkeypatch.setattr(antigravity, "_agy_paths", lambda: list(versions))
+    monkeypatch.setattr(antigravity, "_agy_version", lambda path: versions[path])
+
+    assert real_discovery() == "1.5.26"
+
+
+def test_discovery_is_none_without_an_agy(
+    monkeypatch: pytest.MonkeyPatch, real_discovery: Callable[[], str | None]
+) -> None:
+    monkeypatch.setattr(antigravity, "_agy_paths", lambda: [])
+
+    assert real_discovery() is None
+
+
+def test_discovery_runs_agy_once_per_process(
+    monkeypatch: pytest.MonkeyPatch, real_discovery: Callable[[], str | None]
+) -> None:
+    calls: list[Path] = []
+
+    def version(path: Path) -> str:
+        calls.append(path)
+        return "1.5.26"
+
+    monkeypatch.setattr(antigravity, "_agy_paths", lambda: [Path("agy")])
+    monkeypatch.setattr(antigravity, "_agy_version", version)
+
+    assert real_discovery() == "1.5.26"
+    assert real_discovery() == "1.5.26"
+    assert calls == [Path("agy")]
 
 
 def test_paid_tier_name_is_the_plan() -> None:
