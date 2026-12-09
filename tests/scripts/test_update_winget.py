@@ -13,6 +13,7 @@ spec.loader.exec_module(module)
 
 ensure_portable_alias = module.ensure_portable_alias
 submit_update = module.submit_update
+KOMAC_TIMEOUT_SECONDS = module.KOMAC_TIMEOUT_SECONDS
 
 SAMPLE_INSTALLER = (
     "# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.28.0.schema.json\n"
@@ -49,10 +50,15 @@ def test_submit_update_patches_manifest_before_submitting(
 ) -> None:
     commands: list[list[str]] = []
 
-    def fake_run(cmd: list[str], *, check: bool = False) -> subprocess.CompletedProcess[str]:
+    def fake_run(
+        cmd: list[str], *, check: bool = False, **kwargs: object
+    ) -> subprocess.CompletedProcess[str]:
         assert check is True
+        assert kwargs["stdin"] is subprocess.DEVNULL
+        assert kwargs["timeout"] == KOMAC_TIMEOUT_SECONDS
         commands.append(cmd)
         if cmd[1] == "update":
+            assert "--exit" in cmd
             out = Path(cmd[cmd.index("-o") + 1]) / "0.3.2"
             out.mkdir(parents=True)
             (out / "Izzet.QuotaBubble.installer.yaml").write_text(
