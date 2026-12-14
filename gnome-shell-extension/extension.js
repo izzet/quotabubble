@@ -99,12 +99,12 @@ export default class QuotaBubbleExtension extends Extension {
         this._proxy = null;
     }
 
+    // Notifications are not handled here: the service sends them itself through
+    // org.freedesktop.Notifications (so they can replace and expire), and raising
+    // them here as well would show every alert twice.
     _handleServiceSignal(signalName, args) {
         if (signalName === 'StateChanged') {
             this._render(args[0]);
-        } else if (signalName === 'NotificationRaised') {
-            const [title, message] = args;
-            Main.notify(title, message);
         } else if (signalName === 'AppearanceChanged') {
             this._applyAppearance(JSON.parse(args[0]));
         }

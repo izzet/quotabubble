@@ -33,8 +33,9 @@ def test_extension_has_its_required_entrypoint() -> None:
     assert "GLib.timeout_add" in source
     assert "fade_delay_ms" in source
     assert "fade_duration_ms" in source
-    assert "NotificationRaised" in source
-    assert "Main.notify" in source
+    # The service sends notifications itself; handling the signal too would show each twice.
+    assert "NotificationRaised" not in source
+    assert "Main.notify" not in source
     assert "_dbusSignalId" in source
     assert "this._actor.opacity = Math.round(opacity * 255)" in source
     assert "'g-signal'" in source
