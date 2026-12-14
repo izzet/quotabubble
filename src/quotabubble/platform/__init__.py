@@ -20,7 +20,12 @@ else:
         return None
 
     def show_notification(
-        title: str, message: str, icon_path: object = None
+        title: str,
+        message: str,
+        icon_path: object = None,
+        *,
+        key: str | None = None,
+        expires_at: object = None,
     ) -> bool:
         return False
 

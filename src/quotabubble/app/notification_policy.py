@@ -17,6 +17,13 @@ from quotabubble.utils import write_text_atomic
 logger = logging.getLogger(__name__)
 NOTIFICATIONS_CACHE_FILE = CACHE_DIR / "notifications.json"
 
+# How long a notification stays in the notification center before it is no longer useful.
+# State changes (recovered, reset) are only news for a while; alerts last until the quota
+# window they are about resets, but never for less than the minimum.
+INFO_LIFETIME = timedelta(hours=12)
+ALERT_LIFETIME = timedelta(hours=24)
+MIN_ALERT_LIFETIME = timedelta(hours=1)
+
 
 class WindowNotificationState(BaseModel):
     last_used_pct: float | None = None
@@ -39,6 +46,20 @@ class NotificationEvent(BaseModel):
     title: str
     message: str
     urgency: Literal["normal", "critical"] = "normal"
+    # Notifications with the same key replace one another, so the notification center
+    # shows the latest state of a window instead of every state it went through.
+    key: str | None = None
+    # When the notification stops being useful and can be removed.
+    expires_at: datetime | None = None
+
+
+def _alert_expiry(resets_at: datetime | None, now: datetime) -> datetime:
+    """An alert is obsolete once its window resets."""
+    if resets_at is None:
+        return now + ALERT_LIFETIME
+    if resets_at.tzinfo is None:
+        resets_at = resets_at.replace(tzinfo=UTC)
+    return max(resets_at, now + MIN_ALERT_LIFETIME)
 
 
 def load_notification_state(path: Path | None = None) -> NotificationState:
@@ -67,8 +88,10 @@ class NotificationPolicy:
     ) -> list[NotificationEvent]:
         if snapshot.stale or snapshot.status is ProviderStatus.LOADING:
             return []
+        now = now or datetime.now(UTC)
         events: list[NotificationEvent] = []
         title = f"QuotaBubble — {snapshot.display_name}"
+        status_key = f"{snapshot.provider}:status"
         if snapshot.status is ProviderStatus.EXPIRED:
             if not self._state.provider_expired.get(snapshot.provider, False):
                 if self._settings.notify_status:
@@ -77,6 +100,8 @@ class NotificationPolicy:
                             title=title,
                             message=f"{snapshot.display_name}: quota depleted or rate limited",
                             urgency="critical",
+                            key=status_key,
+                            expires_at=now + ALERT_LIFETIME,
                         )
                     )
                 self._state.provider_expired[snapshot.provider] = True
@@ -88,7 +113,10 @@ class NotificationPolicy:
             if self._settings.notify_status:
                 events.append(
                     NotificationEvent(
-                        title=title, message=f"{snapshot.display_name}: service recovered"
+                        title=title,
+                        message=f"{snapshot.display_name}: service recovered",
+                        key=status_key,
+                        expires_at=now + INFO_LIFETIME,
                     )
                 )
             self._state.provider_expired[snapshot.provider] = False
@@ -97,8 +125,8 @@ class NotificationPolicy:
             state = self._state.windows.setdefault(
                 f"{snapshot.provider}:{window.key or window.label}", WindowNotificationState()
             )
-            events.extend(self._process_window(snapshot, window, state, thresholds))
-        events.extend(self._process_reset_expiry(snapshot, now or datetime.now(UTC)))
+            events.extend(self._process_window(snapshot, window, state, thresholds, now))
+        events.extend(self._process_reset_expiry(snapshot, now))
         self._persist()
         return events
 
@@ -142,6 +170,8 @@ class NotificationPolicy:
                     f"earliest expires in {when}"
                 ),
                 urgency="critical" if due[0] <= 24 else "normal",
+                key=f"{snapshot.provider}:reset-expiry",
+                expires_at=expires_at,
             )
         ]
 
@@ -151,16 +181,21 @@ class NotificationPolicy:
         window: UsageWindow,
         state: WindowNotificationState,
         thresholds: list[int],
+        now: datetime,
     ) -> list[NotificationEvent]:
         events: list[NotificationEvent] = []
         current, previous = window.used_pct, state.last_used_pct
         title = f"QuotaBubble — {snapshot.display_name}"
+        key = f"{snapshot.provider}:{window.key or window.label}"
+        alert_expiry = _alert_expiry(window.resets_at, now)
         if previous is not None and previous > 0 and current == 0:
             if self._settings.notify_status:
                 events.append(
                     NotificationEvent(
                         title=title,
                         message=f"{snapshot.display_name} ({window.label}): quota reset (0% used)",
+                        key=key,
+                        expires_at=now + INFO_LIFETIME,
                     )
                 )
             state.fired_thresholds.clear()
@@ -175,6 +210,8 @@ class NotificationPolicy:
                     NotificationEvent(
                         title=title,
                         message=message,
+                        key=key,
+                        expires_at=now + INFO_LIFETIME,
                     )
                 )
             state.depleted_notified = False
@@ -193,6 +230,8 @@ class NotificationPolicy:
                             title=title,
                             message=message,
                             urgency="critical",
+                            key=key,
+                            expires_at=alert_expiry,
                         )
                     )
                 state.depleted_notified = True
@@ -216,6 +255,8 @@ class NotificationPolicy:
                         title=title,
                         message=message,
                         urgency="critical" if highest >= 90 else "normal",
+                        key=key,
+                        expires_at=alert_expiry,
                     )
                 )
                 state.fired_thresholds.extend(crossed)
