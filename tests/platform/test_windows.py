@@ -155,36 +155,124 @@ def test_configure_app_identity_skips_when_packaged(monkeypatch: pytest.MonkeyPa
     windows.configure_app_identity()
 
 
-def test_show_notification_sends_toast_via_windows_toasts(
+class _FakeWinrt:
+    """Stands in for the winrt modules and records what would be shown."""
+
+    def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        from types import SimpleNamespace
+
+        self.shown: list[_FakeWinrt.Toast] = []
+        self.aumids: list[str] = []
+        outer = self
+
+        class XmlDocument:
+            def load_xml(self, xml: str) -> None:
+                self.xml = xml
+
+        class Toast:
+            def __init__(self, document: XmlDocument) -> None:
+                self.document = document
+                self.expiration_time = None
+
+        class Notifier:
+            def show(self, toast: Toast) -> None:
+                outer.shown.append(toast)
+
+        def create_toast_notifier(aumid: str) -> Notifier:
+            outer.aumids.append(aumid)
+            return Notifier()
+
+        self.Toast = Toast
+        monkeypatch.setitem(
+            sys.modules, "winrt.windows.data.xml.dom", SimpleNamespace(XmlDocument=XmlDocument)
+        )
+        monkeypatch.setitem(
+            sys.modules,
+            "winrt.windows.ui.notifications",
+            SimpleNamespace(
+                ToastNotification=Toast,
+                ToastNotificationManager=SimpleNamespace(
+                    create_toast_notifier=create_toast_notifier
+                ),
+            ),
+        )
+
+
+def test_show_notification_sends_toast_with_its_text_in_the_xml(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from types import SimpleNamespace
+    from quotabubble.platform import windows
+
+    monkeypatch.setattr(windows, "is_packaged", lambda: False)
+    fake = _FakeWinrt(monkeypatch)
+
+    assert windows.show_notification("QuotaBubble", "5h: 80% used") is True
+
+    assert fake.aumids == [windows.AUMID]
+    (toast,) = fake.shown
+    assert "<text>QuotaBubble</text><text>5h: 80% used</text>" in toast.document.xml
+    assert "{text1}" not in toast.document.xml
+    assert toast.group == windows.NOTIFICATION_GROUP
+    assert toast.tag  # a fresh tag, so unrelated notifications never replace each other
+    assert toast.expiration_time is None
+
+
+def test_show_notification_with_a_key_replaces_the_previous_toast(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from datetime import UTC, datetime, timedelta
 
     from quotabubble.platform import windows
 
-    sent: list[tuple[str, str | None, list[str]]] = []
+    monkeypatch.setattr(windows, "is_packaged", lambda: False)
+    fake = _FakeWinrt(monkeypatch)
+    expires = datetime.now(UTC) + timedelta(hours=5)
 
-    class _FakeToast:
-        def __init__(self, text_fields: list[str]) -> None:
-            self.text_fields = text_fields
+    windows.show_notification("QuotaBubble", "75% used", key="claude:5h", expires_at=expires)
+    windows.show_notification("QuotaBubble", "91% used", key="claude:5h", expires_at=expires)
+    windows.show_notification("QuotaBubble", "other", key="codex:5h")
 
-    class _FakeToaster:
-        def __init__(self, app_text: str, *, notifierAUMID: str | None = None) -> None:
-            self._app_text = app_text
-            self._aumid = notifierAUMID
+    first, second, other = fake.shown
+    assert (first.tag, first.group) == (second.tag, second.group)
+    assert other.tag != first.tag
+    assert first.tag == "claude:5h"
+    assert first.expiration_time == expires
 
-        def show_toast(self, toast: _FakeToast) -> None:
-            sent.append((self._app_text, self._aumid, list(toast.text_fields)))
+
+def test_show_notification_truncates_long_keys_to_a_usable_tag(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from quotabubble.platform import windows
 
     monkeypatch.setattr(windows, "is_packaged", lambda: False)
-    monkeypatch.setitem(
-        sys.modules,
-        "windows_toasts",
-        SimpleNamespace(Toast=_FakeToast, InteractableWindowsToaster=_FakeToaster),
-    )
+    fake = _FakeWinrt(monkeypatch)
 
-    assert windows.show_notification("QuotaBubble", "5h: 80% used") is True
-    assert sent == [("QuotaBubble", windows.AUMID, ["QuotaBubble", "5h: 80% used"])]
+    windows.show_notification("QuotaBubble", "x", key="k" * 200)
+
+    assert len(fake.shown[0].tag) == windows.MAX_TOAST_TAG_LENGTH
+
+
+def test_toast_xml_escapes_the_text() -> None:
+    from quotabubble.platform import windows
+
+    xml = windows.toast_xml("A & B", "<5h> used")
+
+    assert "<text>A &amp; B</text><text>&lt;5h&gt; used</text>" in xml
+
+
+def test_toast_expiration_is_capped_and_ignores_the_past() -> None:
+    from datetime import UTC, datetime, timedelta
+
+    from quotabubble.platform import windows
+
+    now = datetime(2026, 12, 14, 12, 0, tzinfo=UTC)
+
+    assert windows.toast_expiration(None, now) is None
+    assert windows.toast_expiration(now + timedelta(hours=5), now) == now + timedelta(hours=5)
+    assert windows.toast_expiration(now + timedelta(days=6), now) == now + timedelta(days=3)
+    assert windows.toast_expiration(now - timedelta(minutes=1), now) is None
+    naive = (now + timedelta(hours=1)).replace(tzinfo=None)
+    assert windows.toast_expiration(naive, now) == now + timedelta(hours=1)
 
 
 def test_show_notification_skips_when_packaged(monkeypatch: pytest.MonkeyPatch) -> None:

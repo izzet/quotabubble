@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import sys
+from typing import TYPE_CHECKING
 
 from PySide6.QtCore import QUrl, Signal
 from PySide6.QtGui import QAction, QDesktopServices
@@ -9,6 +10,9 @@ from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon, QWidget
 from quotabubble.app.logging_setup import LOG_DIR
 from quotabubble.platform import show_notification as platform_show_notification
 from quotabubble.ui.icon import app_icon, app_icon_path
+
+if TYPE_CHECKING:
+    from quotabubble.app.notification_policy import NotificationEvent
 
 
 class TrayIcon(QSystemTrayIcon):
@@ -78,9 +82,14 @@ class TrayIcon(QSystemTrayIcon):
         title: str,
         message: str,
         icon: QSystemTrayIcon.MessageIcon = QSystemTrayIcon.MessageIcon.Information,
+        event: NotificationEvent | None = None,
         timeout_ms: int = 10_000,
     ) -> None:
-        if platform_show_notification(title, message, app_icon_path()):
+        key = event.key if event is not None else None
+        expires_at = event.expires_at if event is not None else None
+        if platform_show_notification(
+            title, message, app_icon_path(), key=key, expires_at=expires_at
+        ):
             return
         resolved = self.icon() if icon == QSystemTrayIcon.MessageIcon.Information else icon
         self.showMessage(title, message, resolved, timeout_ms)

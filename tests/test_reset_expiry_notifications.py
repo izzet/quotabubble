@@ -84,6 +84,17 @@ def test_only_one_reminder_when_both_lead_times_are_already_due(tmp_path: Path) 
     assert later == []
 
 
+def test_reminders_replace_each_other_and_expire_with_the_reset(tmp_path: Path) -> None:
+    policy = _policy(tmp_path)
+    snapshot = _snapshot(timedelta(hours=50))
+
+    (first,) = policy.process_snapshot(snapshot, now=NOW + timedelta(hours=3))
+    (second,) = policy.process_snapshot(snapshot, now=NOW + timedelta(hours=27))
+
+    assert first.key == second.key == "claude:reset-expiry"
+    assert first.expires_at == second.expires_at == NOW + timedelta(hours=50)
+
+
 def test_message_names_the_provider_and_pluralises_the_count(tmp_path: Path) -> None:
     policy = _policy(tmp_path)
 
