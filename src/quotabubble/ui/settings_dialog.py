@@ -155,6 +155,10 @@ class SettingsDialog(QDialog):
         self.notify_status.setChecked(self._settings.notify_status)
         box.addWidget(self.notify_status)
 
+        self.notify_reset_expiry = QCheckBox("Reset expiry reminders (48h and 24h before)")
+        self.notify_reset_expiry.setChecked(self._settings.notify_reset_expiry)
+        box.addWidget(self.notify_reset_expiry)
+
         test_row = QHBoxLayout()
         self.test_notification_btn = QPushButton("Test notification")
         self.test_notification_btn.clicked.connect(self._on_test_notification_clicked)
@@ -286,6 +290,7 @@ class SettingsDialog(QDialog):
         self._settings.history_enabled = self.history_enabled.isChecked()
         self._settings.notify_usage = self.notify_usage.isChecked()
         self._settings.notify_status = self.notify_status.isChecked()
+        self._settings.notify_reset_expiry = self.notify_reset_expiry.isChecked()
         thresh_text = self.thresholds_field.text().strip()
         if thresh_text:
             try:

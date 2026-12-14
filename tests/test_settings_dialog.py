@@ -348,6 +348,7 @@ def test_dialog_notification_settings(qapp: object, tmp_path: Path) -> None:
 
     assert dialog.notify_usage.isChecked() is True
     assert dialog.notify_status.isChecked() is True
+    assert dialog.notify_reset_expiry.isChecked() is True
     assert dialog.thresholds_field.text() == "75, 90"
     assert dialog.thresholds_field.isEnabled() is True
 
@@ -356,11 +357,13 @@ def test_dialog_notification_settings(qapp: object, tmp_path: Path) -> None:
     assert dialog.thresholds_field.isEnabled() is False
 
     dialog.notify_status.setChecked(False)
+    dialog.notify_reset_expiry.setChecked(False)
     dialog.thresholds_field.setText("80, 95")
     dialog.accept()
 
     assert settings.notify_usage is False
     assert settings.notify_status is False
+    assert settings.notify_reset_expiry is False
     assert settings.thresholds == [80, 95]
 
 

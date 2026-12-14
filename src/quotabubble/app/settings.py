@@ -57,6 +57,9 @@ class Settings(BaseModel):
     position: tuple[int, int] | None = None
     notify_usage: bool = True
     notify_status: bool = True
+    notify_reset_expiry: bool = True
+    # Hours before an available reset expires at which to remind (each fires once).
+    reset_expiry_hours: list[int] = [48, 24]
     thresholds: list[int] = [75, 90]
     provider_thresholds: dict[str, list[int]] = {}
     history_enabled: bool = False

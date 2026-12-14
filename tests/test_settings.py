@@ -18,6 +18,8 @@ def test_settings_roundtrip(tmp_path: Path) -> None:
         position=(120, 340),
         notify_usage=False,
         notify_status=True,
+        notify_reset_expiry=False,
+        reset_expiry_hours=[72, 12],
         thresholds=[80, 95],
         provider_thresholds={"claude": [90]},
         history_enabled=True,
@@ -28,6 +30,8 @@ def test_settings_roundtrip(tmp_path: Path) -> None:
     assert loaded.position == (120, 340)
     assert loaded.notify_usage is False
     assert loaded.notify_status is True
+    assert loaded.notify_reset_expiry is False
+    assert loaded.reset_expiry_hours == [72, 12]
     assert loaded.thresholds == [80, 95]
     assert loaded.provider_thresholds == {"claude": [90]}
     assert loaded.history_enabled is True
