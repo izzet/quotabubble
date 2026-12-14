@@ -17,8 +17,12 @@ WS_EX_TOOLWINDOW = 0x00000080
 WS_EX_APPWINDOW = 0x00040000
 WS_EX_NOACTIVATE = 0x08000000
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
-AUMID = "izzet.quotabubble"
-AUMID_KEY = rf"Software\Classes\AppUserModelId\{AUMID}"
+# Windows caches the notification icon per AppUserModelID and never re-reads it, so changing the
+# icon means a new ID. The previous ID is removed on startup.
+AUMID = "izzet.quotabubble.app"
+LEGACY_AUMIDS = ("izzet.quotabubble",)
+AUMID_KEYS_ROOT = r"Software\Classes\AppUserModelId"
+AUMID_KEY = rf"{AUMID_KEYS_ROOT}\{AUMID}"
 APP_NAME = "QuotaBubble"
 APPMODEL_ERROR_NO_PACKAGE = 15700
 NOTIFICATION_GROUP = "quotabubble"
@@ -66,6 +70,16 @@ def configure_app_identity(icon_path: Path | None = None) -> None:
 
     _shell32.SetCurrentProcessExplicitAppUserModelID(AUMID)
     register_hkey(AUMID, APP_NAME, icon_path)
+    _remove_legacy_identities()
+
+
+def _remove_legacy_identities() -> None:
+    """Drop the registrations of earlier app identities so Windows lists the app once."""
+    for legacy in LEGACY_AUMIDS:
+        try:
+            winreg.DeleteKey(winreg.HKEY_CURRENT_USER, rf"{AUMID_KEYS_ROOT}\{legacy}")
+        except OSError:
+            pass  # never registered, or already removed
 
 
 def toast_xml(title: str, message: str) -> str:

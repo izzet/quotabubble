@@ -137,6 +137,60 @@ def test_configure_app_identity_sets_aumid_and_registers_hkey_when_unpackaged(
     assert registered == [(windows.AUMID, "QuotaBubble", icon)]
 
 
+def test_configure_app_identity_removes_the_legacy_registration(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from types import SimpleNamespace
+
+    from quotabubble.platform import windows
+
+    deleted: list[str] = []
+    monkeypatch.setattr(windows, "is_packaged", lambda: False)
+    monkeypatch.setattr(
+        windows,
+        "_shell32",
+        SimpleNamespace(SetCurrentProcessExplicitAppUserModelID=lambda value: 0),
+    )
+    monkeypatch.setitem(
+        sys.modules,
+        "windows_toasts.register_hkey_aumid",
+        SimpleNamespace(register_hkey=lambda *args, **kwargs: None),
+    )
+    monkeypatch.setattr(windows.winreg, "DeleteKey", lambda _root, key: deleted.append(key))
+
+    windows.configure_app_identity()
+
+    assert windows.AUMID not in windows.LEGACY_AUMIDS
+    expected = [windows.AUMID_KEYS_ROOT + chr(92) + legacy for legacy in windows.LEGACY_AUMIDS]
+    assert deleted == expected
+
+
+def test_configure_app_identity_ignores_a_missing_legacy_registration(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from types import SimpleNamespace
+
+    from quotabubble.platform import windows
+
+    def missing(_root: object, _key: str) -> None:
+        raise FileNotFoundError
+
+    monkeypatch.setattr(windows, "is_packaged", lambda: False)
+    monkeypatch.setattr(
+        windows,
+        "_shell32",
+        SimpleNamespace(SetCurrentProcessExplicitAppUserModelID=lambda value: 0),
+    )
+    monkeypatch.setitem(
+        sys.modules,
+        "windows_toasts.register_hkey_aumid",
+        SimpleNamespace(register_hkey=lambda *args, **kwargs: None),
+    )
+    monkeypatch.setattr(windows.winreg, "DeleteKey", missing)
+
+    windows.configure_app_identity()
+
+
 def test_configure_app_identity_skips_when_packaged(monkeypatch: pytest.MonkeyPatch) -> None:
     from types import SimpleNamespace
 
