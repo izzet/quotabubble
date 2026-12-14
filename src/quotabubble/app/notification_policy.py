@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import logging
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Literal
 
@@ -9,6 +10,7 @@ from pydantic import BaseModel, Field
 
 from quotabubble.app.cache import CACHE_DIR
 from quotabubble.app.settings import Settings
+from quotabubble.presentation.formatting import format_reset
 from quotabubble.providers.base import ProviderStatus, UsageSnapshot, UsageWindow, snapshot_windows
 from quotabubble.utils import write_text_atomic
 
@@ -22,8 +24,14 @@ class WindowNotificationState(BaseModel):
     depleted_notified: bool = False
 
 
+class ResetExpiryState(BaseModel):
+    expires_at: datetime | None = None
+    fired_hours: list[int] = Field(default_factory=list)
+
+
 class NotificationState(BaseModel):
     windows: dict[str, WindowNotificationState] = Field(default_factory=dict)
+    reset_expiry: dict[str, ResetExpiryState] = Field(default_factory=dict)
     provider_expired: dict[str, bool] = Field(default_factory=dict)
 
 
@@ -54,7 +62,9 @@ class NotificationPolicy:
     def set_settings(self, settings: Settings) -> None:
         self._settings = settings
 
-    def process_snapshot(self, snapshot: UsageSnapshot) -> list[NotificationEvent]:
+    def process_snapshot(
+        self, snapshot: UsageSnapshot, now: datetime | None = None
+    ) -> list[NotificationEvent]:
         if snapshot.stale or snapshot.status is ProviderStatus.LOADING:
             return []
         events: list[NotificationEvent] = []
@@ -88,8 +98,52 @@ class NotificationPolicy:
                 f"{snapshot.provider}:{window.key or window.label}", WindowNotificationState()
             )
             events.extend(self._process_window(snapshot, window, state, thresholds))
+        events.extend(self._process_reset_expiry(snapshot, now or datetime.now(UTC)))
         self._persist()
         return events
+
+    def _process_reset_expiry(
+        self, snapshot: UsageSnapshot, now: datetime
+    ) -> list[NotificationEvent]:
+        """Remind once per lead time before the earliest available reset expires."""
+        resets = snapshot.resets
+        expires_at = resets.earliest_expiry if resets and resets.count > 0 else None
+        if expires_at is None:
+            self._state.reset_expiry.pop(snapshot.provider, None)
+            return []
+        if not self._settings.notify_reset_expiry:
+            return []
+        if expires_at.tzinfo is None:
+            expires_at = expires_at.replace(tzinfo=UTC)
+        state = self._state.reset_expiry.setdefault(snapshot.provider, ResetExpiryState())
+        if state.expires_at != expires_at:
+            # A different reset is now the earliest one, so remind about it afresh.
+            state.expires_at, state.fired_hours = expires_at, []
+        remaining = expires_at - now
+        if remaining <= timedelta(0):
+            return []
+        due = [
+            hours
+            for hours in sorted(set(self._settings.reset_expiry_hours))
+            if remaining <= timedelta(hours=hours) and hours not in state.fired_hours
+        ]
+        if not due:
+            return []
+        # Several lead times can be due at once (for example on first launch):
+        # send one reminder for the closest one and mark them all as sent.
+        state.fired_hours.extend(due)
+        noun = "reset" if resets.count == 1 else "resets"
+        when = format_reset(expires_at, now=now)
+        return [
+            NotificationEvent(
+                title=f"QuotaBubble — {snapshot.display_name}",
+                message=(
+                    f"{snapshot.display_name}: {resets.count} available {noun}, "
+                    f"earliest expires in {when}"
+                ),
+                urgency="critical" if due[0] <= 24 else "normal",
+            )
+        ]
 
     def _process_window(
         self,

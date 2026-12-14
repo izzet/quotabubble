@@ -43,6 +43,27 @@ def format_thresholds(thresholds: list[int]) -> str:
     return ", ".join(str(t) for t in sorted(set(thresholds)))
 
 
+MAX_LEAD_HOURS = 720
+
+
+def parse_lead_hours(value: str) -> list[int]:
+    """Parse reminder lead times in hours, e.g. "48, 24, 3" -> [48, 24, 3] (largest first)."""
+    hours: set[int] = set()
+    for part in value.replace(",", " ").split():
+        try:
+            parsed = int(part)
+        except ValueError:
+            raise ValueError(f"Invalid hours '{part}': must be a whole number") from None
+        if not (1 <= parsed <= MAX_LEAD_HOURS):
+            raise ValueError(f"Invalid hours '{part}': must be between 1 and {MAX_LEAD_HOURS}")
+        hours.add(parsed)
+    return sorted(hours, reverse=True)
+
+
+def format_lead_hours(hours: list[int]) -> str:
+    return ", ".join(str(h) for h in sorted(set(hours), reverse=True))
+
+
 class Settings(BaseModel):
     idle_opacity: float = 0.25
     hover_opacity: float = 1.0
@@ -57,6 +78,9 @@ class Settings(BaseModel):
     position: tuple[int, int] | None = None
     notify_usage: bool = True
     notify_status: bool = True
+    notify_reset_expiry: bool = True
+    # Hours before an available reset expires at which to remind (each fires once).
+    reset_expiry_hours: list[int] = [48, 24, 3]
     thresholds: list[int] = [75, 90]
     provider_thresholds: dict[str, list[int]] = {}
     history_enabled: bool = False

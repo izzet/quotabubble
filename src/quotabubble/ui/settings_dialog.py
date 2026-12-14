@@ -21,7 +21,13 @@ from PySide6.QtWidgets import (
 
 from quotabubble import __version__
 from quotabubble.app.providers import resolve_api_key
-from quotabubble.app.settings import Settings, format_thresholds, parse_thresholds
+from quotabubble.app.settings import (
+    Settings,
+    format_lead_hours,
+    format_thresholds,
+    parse_lead_hours,
+    parse_thresholds,
+)
 from quotabubble.credentials import delete_secret, is_keyring_available, set_secret
 from quotabubble.platform import is_packaged
 from quotabubble.providers.base import ApiKeyProvider, KeyStatus, Provider
@@ -155,6 +161,21 @@ class SettingsDialog(QDialog):
         self.notify_status.setChecked(self._settings.notify_status)
         box.addWidget(self.notify_status)
 
+        self.notify_reset_expiry = QCheckBox("Reset expiry reminders")
+        self.notify_reset_expiry.setChecked(self._settings.notify_reset_expiry)
+        box.addWidget(self.notify_reset_expiry)
+
+        expiry_row = QHBoxLayout()
+        expiry_label = QLabel("Remind before expiry (hours):")
+        self.reset_expiry_hours_field = QLineEdit()
+        self.reset_expiry_hours_field.setPlaceholderText("e.g. 48, 24, 3")
+        self.reset_expiry_hours_field.setText(format_lead_hours(self._settings.reset_expiry_hours))
+        self.reset_expiry_hours_field.setEnabled(self._settings.notify_reset_expiry)
+        self.notify_reset_expiry.toggled.connect(self.reset_expiry_hours_field.setEnabled)
+        expiry_row.addWidget(expiry_label)
+        expiry_row.addWidget(self.reset_expiry_hours_field)
+        box.addLayout(expiry_row)
+
         test_row = QHBoxLayout()
         self.test_notification_btn = QPushButton("Test notification")
         self.test_notification_btn.clicked.connect(self._on_test_notification_clicked)
@@ -286,6 +307,15 @@ class SettingsDialog(QDialog):
         self._settings.history_enabled = self.history_enabled.isChecked()
         self._settings.notify_usage = self.notify_usage.isChecked()
         self._settings.notify_status = self.notify_status.isChecked()
+        self._settings.notify_reset_expiry = self.notify_reset_expiry.isChecked()
+        expiry_hours_text = self.reset_expiry_hours_field.text().strip()
+        if expiry_hours_text:
+            try:
+                self._settings.reset_expiry_hours = parse_lead_hours(expiry_hours_text)
+            except ValueError:
+                pass
+        else:
+            self._settings.reset_expiry_hours = []
         thresh_text = self.thresholds_field.text().strip()
         if thresh_text:
             try:
