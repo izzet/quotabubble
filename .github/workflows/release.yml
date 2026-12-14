@@ -2,17 +2,41 @@ name: release
 
 on:
   push:
-    tags: ["v*"]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: write
+  pull-requests: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 jobs:
+  # Keeps a single "release PR" open (version bump + CHANGELOG.md, derived from
+  # Conventional Commits). Merging it creates the tag and the GitHub Release;
+  # every job below runs only in that case, against the new tag.
+  release-please:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      release_created: ${{ steps.release.outputs.release_created }}
+      tag_name: ${{ steps.release.outputs.tag_name }}
+      version: ${{ steps.release.outputs.version }}
+    steps:
+      - id: release
+        uses: googleapis/release-please-action@5c625bfb5d1ff62eadeeb3772007f7f66fdcf071 # v4
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
   # Matrix of per-OS binary builds. Each entry tests, builds with PyInstaller,
   # packages a platform-native artifact, and uploads it as a CI artifact.
   # None of them publish anything themselves.
   build:
+    needs: release-please
+    if: needs.release-please.outputs.release_created == 'true'
     strategy:
       matrix:
         include:
@@ -31,6 +55,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.release-please.outputs.tag_name }}
 
       - uses: astral-sh/setup-uv@v10.2.0
         with:
@@ -109,38 +135,49 @@ jobs:
           name: QuotaBubble-windows-x64.msix
           path: QuotaBubble-windows-x64.msix
 
-  # Fan-in: waits for every platform in the build matrix, then creates ONE
-  # GitHub Release with all of their archives attached at once. Downstream
+  # Fan-in: waits for every platform in the build matrix, then attaches all of
+  # their archives to the GitHub Release that release-please created. Downstream
   # per-channel jobs depend on this job, never on individual build entries,
   # so they always see a fully-published release regardless of how many
   # platforms are in the matrix.
   github-release:
-    needs: build
+    needs: [release-please, build]
     runs-on: ubuntu-24.04
-    if: startsWith(github.ref, 'refs/tags/')
     permissions:
       contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ needs.release-please.outputs.tag_name }}
     steps:
       - uses: actions/download-artifact@v8
         with:
           path: artifacts
           merge-multiple: true
 
-      - uses: softprops/action-gh-release@v3
-        with:
-          files: artifacts/*
-          body: |
-            `QuotaBubble-windows-x64.msix` is the package submitted to the Microsoft Store. It is not signed for direct installation, so on Windows use the ZIP, winget, Chocolatey, or Scoop instead.
+      - name: Attach artifacts to the release
+        run: gh release upload "$TAG" artifacts/* --repo "$GITHUB_REPOSITORY" --clobber
+
+      # release-please owns the release notes (the changelog); append the
+      # Store-package note to them instead of replacing them.
+      - name: Note the Store package in the release notes
+        run: |
+          note='`QuotaBubble-windows-x64.msix` is the package submitted to the Microsoft Store. It is not signed for direct installation, so on Windows use the ZIP, winget, Chocolatey, or Scoop instead.'
+          body="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json body --jq .body)"
+          case "$body" in *"$note"*) exit 0 ;; esac
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes "$body"$'\n\n'"$note"
 
   winget:
-    needs: github-release
+    needs: [release-please, github-release]
     runs-on: windows-latest
     timeout-minutes: 15
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: needs.release-please.outputs.release_created == 'true'
     env:
+      TAG: ${{ needs.release-please.outputs.tag_name }}
       WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TAG }}
 
       - name: Skip when WINGET_TOKEN is not configured
         if: env.WINGET_TOKEN == ''
@@ -161,18 +198,21 @@ jobs:
         if: env.WINGET_TOKEN != ''
         shell: pwsh
         run: |
-          $version = $env:GITHUB_REF_NAME -replace '^v', ''
+          $version = $env:TAG -replace '^v', ''
           $zip = "https://github.com/izzet/quotabubble/releases/download/v$version/QuotaBubble-windows-x64.zip"
           uv run --no-project --with ruamel-yaml python scripts/update_winget.py --version $version --url $zip --komac .\komac.exe
 
   chocolatey:
-    needs: github-release
+    needs: [release-please, github-release]
     runs-on: windows-latest
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: needs.release-please.outputs.release_created == 'true'
     env:
+      TAG: ${{ needs.release-please.outputs.tag_name }}
       CHOCOLATEY_API_KEY: ${{ secrets.CHOCOLATEY_API_KEY }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TAG }}
 
       - name: Skip when CHOCOLATEY_API_KEY is not configured
         if: env.CHOCOLATEY_API_KEY == ''
@@ -183,7 +223,7 @@ jobs:
         if: env.CHOCOLATEY_API_KEY != ''
         shell: pwsh
         run: |
-          $version = $env:GITHUB_REF_NAME -replace '^v', ''
+          $version = $env:TAG -replace '^v', ''
           $zipUrl = "https://github.com/izzet/quotabubble/releases/download/v$version/QuotaBubble-windows-x64.zip"
           $iconUrl = "https://cdn.jsdelivr.net/gh/izzet/quotabubble@v$version/website/public/icon.png"
           $releaseNotes = "https://github.com/izzet/quotabubble/releases/tag/v$version"
@@ -212,13 +252,16 @@ jobs:
 
 
   homebrew:
-    needs: github-release
+    needs: [release-please, github-release]
     runs-on: macos-15
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: needs.release-please.outputs.release_created == 'true'
     env:
+      TAG: ${{ needs.release-please.outputs.tag_name }}
       HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TAG }}
 
       - name: Skip when HOMEBREW_TAP_TOKEN is not configured
         if: env.HOMEBREW_TAP_TOKEN == ''
@@ -237,7 +280,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir artifacts
-          gh release download "$GITHUB_REF_NAME" \
+          gh release download "$TAG" \
             --repo "$GITHUB_REPOSITORY" \
             --dir artifacts \
             --pattern 'QuotaBubble-macos-*.dmg'
@@ -257,7 +300,7 @@ jobs:
                       digest.update(chunk)
               return digest.hexdigest()
 
-          version = os.environ["GITHUB_REF_NAME"].removeprefix("v")
+          version = os.environ["TAG"].removeprefix("v")
           replacements = {
               "__VERSION__": version,
               "__ARM64_SHA256__": sha256("artifacts/QuotaBubble-macos-arm64.dmg"),
@@ -280,7 +323,7 @@ jobs:
         if: env.HOMEBREW_TAP_TOKEN != ''
         working-directory: homebrew-tap
         env:
-          VERSION: ${{ github.ref_name }}
+          VERSION: ${{ env.TAG }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -289,6 +332,7 @@ jobs:
           git push
 
   pypi:
+    needs: release-please
     # Deliberately no `needs:` on build/github-release: the published wheel
     # is pure Python (py3-none-any, no compiled extensions), so it's
     # identical regardless of which OS built it and doesn't depend on any
@@ -304,13 +348,15 @@ jobs:
     # A plain import of a non-Qt module is enough to catch real packaging
     # mistakes (missing package data, broken entry points, bad metadata).
     runs-on: ubuntu-24.04
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: needs.release-please.outputs.release_created == 'true'
     environment: pypi
     permissions:
       contents: read
       id-token: write
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.release-please.outputs.tag_name }}
 
       - uses: astral-sh/setup-uv@v10.2.0
 
