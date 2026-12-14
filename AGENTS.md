@@ -7,7 +7,7 @@
 - **Wait for review.** Address review comments by pushing follow-up commits to the same branch.
 - Merge **only after explicit approval**, and **never squash-merge** — use a merge commit (default).
 - **Use Conventional Commit messages** (`feat:`, `fix:`, `perf:`, `chore:`, `docs:`, `ci:` ...). release-please derives the next version and the changelog from them: `feat` bumps the minor version, `fix`/`perf` the patch (we are pre-1.0, so a breaking `!` also only bumps the minor), and `docs`/`chore`/`ci`/`test`/`refactor`/`build` are hidden from the changelog.
-- **Leave the type out of pull request titles** (`Remind before an available reset expires`, not `feat: remind before ...`). The commits inside the PR keep their types. GitHub copies the PR title into the merge commit, and a typed title would list the change in the changelog twice.
+- **Leave the type out of pull request titles** (`Remind before an available reset expires`, not `feat: remind before ...`). The commits inside the PR keep their types. GitHub copies the PR title into the merge commit, and a typed title would list the change in the changelog twice. CI fails a pull request whose title starts with a type (`pr-title.yml`, `scripts/check_pr_title.py`); editing the title re-runs the check, and release-please's own release PR is exempt.
 
 ## Development
 
