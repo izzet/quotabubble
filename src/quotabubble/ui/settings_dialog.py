@@ -155,7 +155,7 @@ class SettingsDialog(QDialog):
         self.notify_status.setChecked(self._settings.notify_status)
         box.addWidget(self.notify_status)
 
-        self.notify_reset_expiry = QCheckBox("Reset expiry reminders (48h and 24h before)")
+        self.notify_reset_expiry = QCheckBox("Reset expiry reminders (48h, 24h and 3h before)")
         self.notify_reset_expiry.setChecked(self._settings.notify_reset_expiry)
         box.addWidget(self.notify_reset_expiry)
 

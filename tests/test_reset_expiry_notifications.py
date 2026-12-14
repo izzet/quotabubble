@@ -58,6 +58,20 @@ def test_reminds_at_48_hours_then_at_24_hours_once_each(tmp_path: Path) -> None:
     assert second_repeat == []
 
 
+def test_a_final_reminder_follows_at_3_hours(tmp_path: Path) -> None:
+    policy = _policy(tmp_path)
+    snapshot = _snapshot(timedelta(hours=10))
+
+    first = policy.process_snapshot(snapshot, now=NOW)
+    quiet = policy.process_snapshot(snapshot, now=NOW + timedelta(hours=6))
+    last = policy.process_snapshot(snapshot, now=NOW + timedelta(hours=7, minutes=30))
+    after = policy.process_snapshot(snapshot, now=NOW + timedelta(hours=9))
+
+    assert [len(first), len(quiet), len(last), len(after)] == [1, 0, 1, 0]
+    assert "earliest expires in 2h 30m" in last[0].message
+    assert last[0].urgency == "critical"
+
+
 def test_only_one_reminder_when_both_lead_times_are_already_due(tmp_path: Path) -> None:
     policy = _policy(tmp_path)
     snapshot = _snapshot(timedelta(hours=10))
@@ -168,8 +182,8 @@ def test_reminders_survive_a_restart(tmp_path: Path) -> None:
     assert restarted.process_snapshot(snapshot, now=NOW) == []
 
 
-def test_defaults_are_48_and_24_hours() -> None:
+def test_defaults_are_48_24_and_3_hours() -> None:
     settings = Settings()
 
     assert settings.notify_reset_expiry is True
-    assert settings.reset_expiry_hours == [48, 24]
+    assert settings.reset_expiry_hours == [48, 24, 3]
