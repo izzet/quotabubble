@@ -93,7 +93,12 @@ export class BubbleRenderer {
                         return null;
                     return {
                         text: metric.pace_tooltip,
-                        rect: {x: left, y: cursorY, width: right - left, height: size.metricRowHeight},
+                        rect: {
+                            x: left + size.metricLabelWidth,
+                            y: cursorY,
+                            width: size.metricBarWidth,
+                            height: size.metricRowHeight,
+                        },
                     };
                 }
                 cursorY += size.metricRowHeight;

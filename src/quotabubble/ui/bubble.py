@@ -78,7 +78,8 @@ class _PaceTooltip(QWidget):
         self.setFixedSize(width, height)
         screen = QGuiApplication.screenAt(anchor.center()) or QGuiApplication.primaryScreen()
         area = screen.availableGeometry() if screen else QRect(0, 0, 1920, 1080)
-        x = min(max(anchor.left(), area.left() + 8), area.right() - width - 8)
+        centered_x = anchor.center().x() - width // 2
+        x = min(max(centered_x, area.left() + 8), area.right() - width - 8)
         below = anchor.bottom() + 4
         if below + height <= area.bottom() - 8:
             y = below

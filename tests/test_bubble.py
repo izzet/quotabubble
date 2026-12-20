@@ -250,7 +250,13 @@ def test_expanded_tooltip_hit_test_and_bubble_hover_events(qapp: object) -> None
     from PySide6.QtGui import QPixmap
 
     from quotabubble.presentation.builder import build_bubble_view
-    from quotabubble.ui.panel import HEADER_ROW_HEIGHT, PADDING, expanded_metric_tooltip_at
+    from quotabubble.ui.panel import (
+        BAR_WIDTH,
+        HEADER_ROW_HEIGHT,
+        LABEL_WIDTH,
+        PADDING,
+        expanded_metric_tooltip_at,
+    )
 
     now = datetime.now(tz=UTC)
     state = AppState()
@@ -285,6 +291,8 @@ def test_expanded_tooltip_hit_test_and_bubble_hover_events(qapp: object) -> None
     hit = expanded_metric_tooltip_at(view.providers, PADDING, 300, PADDING + 20, first_row_y)
     assert hit is not None
     assert hit[0] == "At current pace: ~70% by reset"
+    assert hit[1].x() == PADDING + LABEL_WIDTH
+    assert hit[1].width() == BAR_WIDTH
     # Header row, outside horizontal bounds, and metric without reset all return None
     assert (
         expanded_metric_tooltip_at(view.providers, PADDING, 300, PADDING + 20, PADDING + 5) is None

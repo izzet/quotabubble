@@ -396,7 +396,8 @@ export default class QuotaBubbleExtension extends Extension {
         const stageHeight = global.stage?.height ?? 1080;
         const [, width] = this._tooltip.get_preferred_width(-1);
         const [, height] = this._tooltip.get_preferred_height(-1);
-        const x = Math.max(8, Math.min(this._actor.x + rect.x, stageWidth - width - 8));
+        const centeredX = this._actor.x + rect.x + rect.width / 2 - width / 2;
+        const x = Math.max(8, Math.min(centeredX, stageWidth - width - 8));
         const belowY = this._actor.y + rect.y + rect.height + 4;
         const y = belowY + height <= stageHeight - 8
             ? belowY

@@ -55,7 +55,7 @@ def expanded_metric_tooltip_at(
             if cursor_y <= y < cursor_y + WINDOW_ROW_HEIGHT:
                 if metric.pace_tooltip:
                     return metric.pace_tooltip, QRect(
-                        left, cursor_y, right - left, WINDOW_ROW_HEIGHT
+                        left + LABEL_WIDTH, cursor_y, BAR_WIDTH, WINDOW_ROW_HEIGHT
                     )
                 return None
             cursor_y += WINDOW_ROW_HEIGHT
