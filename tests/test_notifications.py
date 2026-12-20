@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -37,7 +37,7 @@ def test_notify_signal_carries_the_event_key_and_expiry(qapp: object, tmp_path: 
     mgr = NotificationManager(Settings(thresholds=[75]), state_path=tmp_path / "n.json")
     events: list[object] = []
     mgr.notify.connect(lambda title, msg, icon, event: events.append(event))
-    reset = datetime(2026, 12, 20, tzinfo=UTC)
+    reset = datetime.now(tz=UTC) + timedelta(hours=3)
 
     for used in (10.0, 80.0):
         window = UsageWindow(label="5h", key="5h", used_pct=used, resets_at=reset)
