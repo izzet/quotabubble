@@ -77,6 +77,37 @@ export class BubbleRenderer {
         this.actor.queue_repaint();
     }
 
+    tooltipAt(x, y) {
+        if (!this._expanded)
+            return null;
+        const left = size.padding;
+        const right = this.actor.width - size.padding;
+        if (x < left || x > right)
+            return null;
+        let cursorY = size.padding;
+        for (const provider of this._view.providers) {
+            cursorY += size.headerRowHeight;
+            for (const metric of provider.expanded_metrics) {
+                if (cursorY <= y && y < cursorY + size.metricRowHeight) {
+                    if (!metric.pace_tooltip)
+                        return null;
+                    return {
+                        text: metric.pace_tooltip,
+                        rect: {
+                            x: left + size.metricLabelWidth,
+                            y: cursorY,
+                            width: size.metricBarWidth,
+                            height: size.metricRowHeight,
+                        },
+                    };
+                }
+                cursorY += size.metricRowHeight;
+            }
+            cursorY += size.providerGap;
+        }
+        return null;
+    }
+
     _resize() {
         const providers = this._view.providers;
         const contentHeight = this._expanded
@@ -157,6 +188,12 @@ export class BubbleRenderer {
         roundedRect(cr, barLeft, top + 10, size.miniBarWidth, size.barHeight, 3);
         setColor(cr, color.track);
         cr.fill();
+        const projectedColor = metric.projected_tone ? color[`${metric.projected_tone}Projected`] : null;
+        if (projectedColor && metric.projected_fraction > (metric.bar_fraction ?? 0)) {
+            roundedRect(cr, barLeft, top + 10, size.miniBarWidth * metric.projected_fraction, size.barHeight, 3);
+            setColor(cr, projectedColor);
+            cr.fill();
+        }
         if (metric.bar_fraction > 0) {
             roundedRect(cr, barLeft, top + 10, size.miniBarWidth * metric.bar_fraction, size.barHeight, 3);
             setColor(cr, color[metric.tone]);
@@ -200,6 +237,12 @@ export class BubbleRenderer {
         roundedRect(cr, barLeft, top + 8, size.metricBarWidth, size.barHeight, 3);
         setColor(cr, color.track);
         cr.fill();
+        const projectedColor = metric.projected_tone ? color[`${metric.projected_tone}Projected`] : null;
+        if (projectedColor && metric.projected_fraction > (metric.bar_fraction ?? 0)) {
+            roundedRect(cr, barLeft, top + 8, size.metricBarWidth * metric.projected_fraction, size.barHeight, 3);
+            setColor(cr, projectedColor);
+            cr.fill();
+        }
         if (metric.bar_fraction > 0) {
             roundedRect(cr, barLeft, top + 8, size.metricBarWidth * metric.bar_fraction, size.barHeight, 3);
             setColor(cr, color[metric.tone]);

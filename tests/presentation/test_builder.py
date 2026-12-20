@@ -38,6 +38,9 @@ def test_build_bubble_view_prepares_compact_and_expanded_metrics() -> None:
     assert provider.compact_metrics[1].label == "Weekly"
     assert provider.compact_metrics[1].compact_label == "wk"
     assert provider.compact_metrics[0].tone == "warning"
+    assert provider.compact_metrics[0].projected_fraction == 1.0
+    assert provider.compact_metrics[0].projected_tone == "critical"
+    assert provider.expanded_metrics[0].pace_tooltip == "Hits 100% in ~1h 4m"
     assert provider.expanded_metrics[0].reset_text == "3h"
     assert view.appearance.idle_opacity == 0.4
     assert view.appearance.hover_opacity == 0.9

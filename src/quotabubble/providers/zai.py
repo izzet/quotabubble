@@ -99,17 +99,20 @@ def _windows(data: dict[str, object], now: datetime) -> list[UsageWindow]:
                 short=short,
                 used_pct=_used_pct(item),
                 resets_at=_reset(item, minutes, now),
+                window_seconds=int(minutes * 60) if minutes > 0 else None,
             )
         )
     for item in limits:
         if isinstance(item, dict) and item.get("type") == "TIME_LIMIT":
+            mcp_minutes = _minutes(item)
             windows.append(
                 UsageWindow(
                     key="mcp",
                     label="MCP",
                     short="mcp",
                     used_pct=_used_pct(item),
-                    resets_at=_reset(item, _minutes(item), now),
+                    resets_at=_reset(item, mcp_minutes, now),
+                    window_seconds=int(mcp_minutes * 60) if mcp_minutes > 0 else None,
                 )
             )
     return windows

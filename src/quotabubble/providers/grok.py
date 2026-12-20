@@ -63,6 +63,9 @@ def _used_pct(config: dict[str, object]) -> float | None:
     return max(0.0, min(100.0, percent))
 
 
+_MONTHLY_SECONDS = 30 * 86_400
+
+
 def _reset(config: dict[str, object]) -> datetime | None:
     period = config.get("currentPeriod")
     if isinstance(period, dict):
@@ -70,6 +73,17 @@ def _reset(config: dict[str, object]) -> datetime | None:
         if parsed is not None:
             return parsed
     return parse_timestamp(config.get("billingPeriodEnd"))
+
+
+def _window_seconds(config: dict[str, object], end: datetime | None) -> int:
+    period = config.get("currentPeriod")
+    if isinstance(period, dict) and end is not None:
+        start = parse_timestamp(period.get("start"))
+        if start is not None:
+            span = int((end - start).total_seconds())
+            if span > 0:
+                return span
+    return _MONTHLY_SECONDS
 
 
 class GrokProvider:
@@ -128,13 +142,15 @@ class GrokProvider:
         windows: list[UsageWindow] = []
         used = _used_pct(config)
         if used is not None:
+            reset_at = _reset(config)
             windows.append(
                 UsageWindow(
                     key="credits",
                     label="Credits",
                     short="cr",
                     used_pct=used,
-                    resets_at=_reset(config),
+                    resets_at=reset_at,
+                    window_seconds=_window_seconds(config, reset_at),
                 )
             )
         return UsageSnapshot(

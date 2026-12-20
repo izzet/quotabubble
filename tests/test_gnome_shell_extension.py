@@ -47,6 +47,10 @@ def test_extension_has_its_required_entrypoint() -> None:
     assert "_restorePosition" in source
     assert "_savePosition" in source
     assert "_userMoved" in source
+    assert "quotabubble-tooltip" in source
+    assert "'motion-event'" in source
+    assert "tooltipAt(" in source
+    assert "_hideTooltip" in source
 
 
 def test_extension_renderer_uses_the_presentation_contract() -> None:
@@ -64,6 +68,9 @@ def test_extension_renderer_uses_the_presentation_contract() -> None:
     assert "size.nameGap" in source
     assert "this._compactWidth(providers)" in source
     assert "Math.max(size.expandedWidth, compactWidth)" in source
+    assert "projected_fraction" in source
+    assert "projected_tone" in source
+    assert "tooltipAt(x, y)" in source
 
 
 def test_package_activates_the_extension_service_on_the_session_bus() -> None:

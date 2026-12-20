@@ -57,6 +57,17 @@ def _used_pct(detail: dict[str, object]) -> float | None:
     return max(0.0, min(100.0, used / limit * 100))
 
 
+def _window_duration_seconds(window: object) -> int | None:
+    if not isinstance(window, dict):
+        return None
+    duration = as_number(window.get("duration"))
+    unit = _MINUTES_PER_UNIT.get(str(window.get("timeUnit")))
+    if not duration or unit is None:
+        return None
+    seconds = int(duration * unit * 60)
+    return seconds if seconds > 0 else None
+
+
 def _window_label(window: object) -> tuple[str, str] | None:
     if not isinstance(window, dict):
         return None
@@ -106,6 +117,7 @@ def _windows(payload: dict[str, object]) -> list[UsageWindow]:
                     short=short,
                     used_pct=used,
                     resets_at=_reset_time(detail),
+                    window_seconds=_window_duration_seconds(item.get("window")),
                 )
             )
     usage = payload.get("usage")

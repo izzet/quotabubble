@@ -11,6 +11,9 @@ class MetricView(BaseModel):
     percent: int | None = None
     bar_fraction: float | None = Field(default=None, ge=0, le=1)
     tone: Literal["ok", "warning", "critical", "muted"] = "muted"
+    projected_fraction: float | None = Field(default=None, ge=0, le=1)
+    projected_tone: Literal["ok", "warning", "critical"] | None = None
+    pace_tooltip: str | None = None
     reset_text: str | None = None
     detail: str | None = None
 
