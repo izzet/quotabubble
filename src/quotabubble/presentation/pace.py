@@ -88,10 +88,10 @@ def project_pace(window: UsageWindow, *, now: datetime | None = None) -> PacePro
     if projected_pct >= 100.0:
         rate_per_second = window.used_pct / elapsed
         eta_seconds = (100.0 - window.used_pct) / rate_per_second
-        tooltip = f"At current pace: hits 100% in ~{format_duration(eta_seconds)}"
+        tooltip = f"Hits 100% in ~{format_duration(eta_seconds)}"
     else:
         eta_seconds = None
-        tooltip = f"At current pace: ~{round(projected_pct)}% by reset"
+        tooltip = f"~{round(projected_pct)}% by reset"
 
     return PaceProjection(
         projected_pct=projected_pct,

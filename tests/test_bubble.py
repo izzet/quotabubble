@@ -290,7 +290,7 @@ def test_expanded_tooltip_hit_test_and_bubble_hover_events(qapp: object) -> None
     third_row_y = second_row_y + 22
     hit = expanded_metric_tooltip_at(view.providers, PADDING, 300, PADDING + 20, first_row_y)
     assert hit is not None
-    assert hit[0] == "At current pace: ~70% by reset"
+    assert hit[0] == "~70% by reset"
     assert hit[1].x() == PADDING + LABEL_WIDTH
     assert hit[1].width() == BAR_WIDTH
     # Header row, outside horizontal bounds, and metric without reset all return None
@@ -321,7 +321,7 @@ def test_expanded_tooltip_hit_test_and_bubble_hover_events(qapp: object) -> None
     assert window._tooltip_timer.isActive() is True
     window._show_pending_tooltip()
     assert window._tooltip.isVisible() is True
-    assert window._tooltip._text == "At current pace: ~70% by reset"
+    assert window._tooltip._text == "~70% by reset"
     first_height = window._tooltip.height()
     tip_pixmap = QPixmap(window._tooltip.size())
     window._tooltip.render(tip_pixmap)
@@ -329,7 +329,7 @@ def test_expanded_tooltip_hit_test_and_bubble_hover_events(qapp: object) -> None
 
     # Moving to the next row while visible updates immediately with the exact same height
     window._update_hover_tooltip(PADDING + 20, second_row_y)
-    assert window._tooltip._text == "At current pace: ~40% by reset"
+    assert window._tooltip._text == "~40% by reset"
     assert window._tooltip.height() == first_height
 
     # Moving onto a row with no projection hides the tooltip

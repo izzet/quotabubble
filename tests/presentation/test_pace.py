@@ -90,7 +90,7 @@ def test_project_pace_tones_and_tooltips_under_100() -> None:
     assert round(pace_green.projected_pct) == 40
     assert pace_green.projected_fraction == 0.4
     assert pace_green.eta_seconds is None
-    assert pace_green.tooltip == "At current pace: ~40% by reset"
+    assert pace_green.tooltip == "~40% by reset"
 
     amber = UsageWindow(
         key="session", label="5h", used_pct=36.0, resets_at=now + timedelta(hours=2, minutes=30)
@@ -99,7 +99,7 @@ def test_project_pace_tones_and_tooltips_under_100() -> None:
     assert pace_amber is not None
     assert pace_amber.tone == "warning"
     assert round(pace_amber.projected_pct) == 72
-    assert pace_amber.tooltip == "At current pace: ~72% by reset"
+    assert pace_amber.tooltip == "~72% by reset"
 
     red = UsageWindow(
         key="session", label="5h", used_pct=45.0, resets_at=now + timedelta(hours=2, minutes=30)
@@ -108,7 +108,7 @@ def test_project_pace_tones_and_tooltips_under_100() -> None:
     assert pace_red is not None
     assert pace_red.tone == "critical"
     assert round(pace_red.projected_pct) == 90
-    assert pace_red.tooltip == "At current pace: ~90% by reset"
+    assert pace_red.tooltip == "~90% by reset"
 
 
 def test_project_pace_projected_depletion_calculates_eta() -> None:
@@ -125,7 +125,7 @@ def test_project_pace_projected_depletion_calculates_eta() -> None:
     assert pace.projected_fraction == 1.0
     assert pace.tone == "critical"
     assert pace.eta_seconds == 5_400.0
-    assert pace.tooltip == "At current pace: hits 100% in ~1h 30m"
+    assert pace.tooltip == "Hits 100% in ~1h 30m"
 
 
 def test_project_pace_never_downgrades_critical_severity() -> None:
