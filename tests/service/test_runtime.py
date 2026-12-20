@@ -40,7 +40,7 @@ def test_service_runtime_reloads_saved_settings(monkeypatch) -> None:
     monkeypatch.setattr("quotabubble.app.runtime.save_snapshots", lambda snapshots: None)
     monkeypatch.setattr(
         "quotabubble.service.runtime.Settings.load",
-        lambda: Settings(show_remaining=True, enabled_providers=[]),
+        lambda: Settings(idle_opacity=0.4, enabled_providers=[]),
     )
     runtime = ServiceRuntime(Settings(), providers=[_Provider()], cached={})
 
