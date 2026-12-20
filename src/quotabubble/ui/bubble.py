@@ -19,12 +19,11 @@ from PySide6.QtGui import (
     QFont,
     QFontMetrics,
     QGuiApplication,
-    QHelpEvent,
     QPainter,
     QPaintEvent,
     QPen,
 )
-from PySide6.QtWidgets import QApplication, QToolTip, QWidget
+from PySide6.QtWidgets import QApplication, QWidget
 
 from quotabubble.app.settings import Settings
 from quotabubble.app.state import AppState
@@ -45,6 +44,61 @@ from quotabubble.ui.panel import (
     expanded_metric_tooltip_at,
     paint_expanded,
 )
+
+
+class _PaceTooltip(QWidget):
+    """Frameless dark tooltip pill with deterministic padding across row switches."""
+
+    _PAD_X = 8
+    _PAD_Y = 5
+    _RADIUS = 6
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(
+            parent,
+            Qt.WindowType.ToolTip
+            | Qt.WindowType.FramelessWindowHint
+            | Qt.WindowType.WindowStaysOnTopHint,
+        )
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+        self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self._text = ""
+
+    def _font(self) -> QFont:
+        font = QFont(self.font())
+        font.setPointSize(8)
+        return font
+
+    def show_text(self, text: str, anchor: QRect) -> None:
+        self._text = text
+        metrics = QFontMetrics(self._font())
+        width = metrics.horizontalAdvance(text) + self._PAD_X * 2
+        height = metrics.height() + self._PAD_Y * 2
+        self.setFixedSize(width, height)
+        screen = QGuiApplication.screenAt(anchor.center()) or QGuiApplication.primaryScreen()
+        area = screen.availableGeometry() if screen else QRect(0, 0, 1920, 1080)
+        x = min(max(anchor.left(), area.left() + 8), area.right() - width - 8)
+        below = anchor.bottom() + 4
+        if below + height <= area.bottom() - 8:
+            y = below
+        else:
+            y = max(area.top() + 8, anchor.top() - height - 4)
+        self.move(x, y)
+        self.show()
+        self.raise_()
+        self.update()
+
+    def paintEvent(self, event: QPaintEvent) -> None:
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        box = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
+        painter.setPen(QPen(QColor(TOKENS["color"]["border"]), 1))
+        painter.setBrush(QColor(TOKENS["color"]["surface"]))
+        painter.drawRoundedRect(box, self._RADIUS, self._RADIUS)
+        painter.setFont(self._font())
+        painter.setPen(TEXT)
+        painter.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, self._text)
 
 
 class BubbleWindow(QWidget):
@@ -80,16 +134,14 @@ class BubbleWindow(QWidget):
             | Qt.WindowType.Tool
         )
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
-        self.setStyleSheet(
-            f"QToolTip {{"
-            f" background-color: {TOKENS['color']['surface']};"
-            f" color: {TOKENS['color']['text']};"
-            f" border: 1px solid rgba(255, 255, 255, 40);"
-            f" border-radius: 6px;"
-            f" padding: 4px 8px;"
-            f" font-size: 11px;"
-            f"}}"
-        )
+        self.setMouseTracking(True)
+
+        self._tooltip = _PaceTooltip(self)
+        self._tooltip_target: tuple[str, QRect] | None = None
+        self._tooltip_timer = QTimer(self)
+        self._tooltip_timer.setSingleShot(True)
+        self._tooltip_timer.setInterval(450)
+        self._tooltip_timer.timeout.connect(self._show_pending_tooltip)
 
         self._animation = QPropertyAnimation(self, b"windowOpacity", self)
         self._animation.setEasingCurve(QEasingCurve.Type.InOutQuad)
@@ -277,6 +329,7 @@ class BubbleWindow(QWidget):
         super().enterEvent(event)
 
     def leaveEvent(self, event) -> None:
+        self._hide_tooltip()
         if not self._dragging and not self._expanded:
             self._fade_timer.start(self._appearance().fade_delay_ms)
         super().leaveEvent(event)
@@ -300,11 +353,13 @@ class BubbleWindow(QWidget):
                     if moved >= QApplication.startDragDistance():
                         self._dragging = True
                         self._pending_click = False
-                        QToolTip.hideText()
+                        self._hide_tooltip()
                 if self._dragging:
                     self.move(event.globalPosition().toPoint() - self._drag_offset)
                     event.accept()
                     return
+        else:
+            self._update_hover_tooltip(event.position().x(), event.position().y())
         super().mouseMoveEvent(event)
 
     def mouseReleaseEvent(self, event) -> None:
@@ -335,28 +390,41 @@ class BubbleWindow(QWidget):
         configure_window(self)
 
     def event(self, event) -> bool:
-        if event.type() == QEvent.Type.ToolTip:
-            if self._expanded and not self._dragging and isinstance(event, QHelpEvent):
-                hit = expanded_metric_tooltip_at(
-                    self._view().providers,
-                    PADDING,
-                    self.width(),
-                    event.pos().x(),
-                    event.pos().y(),
-                )
-                if hit is not None:
-                    text, rect = hit
-                    QToolTip.showText(event.globalPos(), text, self, rect)
-                    return True
-            QToolTip.hideText()
-            event.ignore()
-            return True
         if event.type() in (
             QEvent.Type.ScreenChangeInternal,
             QEvent.Type.DevicePixelRatioChange,
         ):
             self._handle_screen_change()
         return super().event(event)
+
+    def _update_hover_tooltip(self, x: float, y: float) -> None:
+        if not self._expanded or self._dragging:
+            self._hide_tooltip()
+            return
+        hit = expanded_metric_tooltip_at(self._view().providers, PADDING, self.width(), x, y)
+        if hit is None:
+            self._hide_tooltip()
+            return
+        if hit == self._tooltip_target:
+            return
+        self._tooltip_target = hit
+        if self._tooltip.isVisible():
+            self._show_pending_tooltip()
+        else:
+            self._tooltip_timer.start()
+
+    def _show_pending_tooltip(self) -> None:
+        if not self._expanded or self._dragging or self._tooltip_target is None:
+            self._hide_tooltip()
+            return
+        text, rect = self._tooltip_target
+        anchor = QRect(self.mapToGlobal(rect.topLeft()), rect.size())
+        self._tooltip.show_text(text, anchor)
+
+    def _hide_tooltip(self) -> None:
+        self._tooltip_timer.stop()
+        self._tooltip_target = None
+        self._tooltip.hide()
 
     def _request_settings(self) -> None:
         self.settings_requested.emit()
@@ -371,7 +439,7 @@ class BubbleWindow(QWidget):
             self._tick_timer.start()
             self._animate_opacity(self._appearance().hover_opacity)
         else:
-            QToolTip.hideText()
+            self._hide_tooltip()
             self._tick_timer.stop()
             if not self.underMouse():
                 self._fade_timer.start(self._appearance().fade_delay_ms)

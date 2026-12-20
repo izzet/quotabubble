@@ -244,12 +244,10 @@ def test_macos_tray_click_does_not_toggle_window(qapp: object, monkeypatch) -> N
     window.deleteLater()
 
 
-def test_expanded_tooltip_hit_test_and_bubble_hover_events(qapp: object, monkeypatch) -> None:
+def test_expanded_tooltip_hit_test_and_bubble_hover_events(qapp: object) -> None:
     from datetime import UTC, datetime, timedelta
 
-    from PySide6.QtCore import QPoint
-    from PySide6.QtGui import QHelpEvent, QPixmap
-    from PySide6.QtWidgets import QToolTip
+    from PySide6.QtGui import QPixmap
 
     from quotabubble.presentation.builder import build_bubble_view
     from quotabubble.ui.panel import HEADER_ROW_HEIGHT, PADDING, expanded_metric_tooltip_at
@@ -268,7 +266,14 @@ def test_expanded_tooltip_hit_test_and_bubble_hover_events(qapp: object, monkeyp
                     used_pct=35.0,
                     resets_at=now + timedelta(hours=2, minutes=30),
                 ),
-                UsageWindow(key="weekly", label="Weekly", short="wk", used_pct=15.0),
+                UsageWindow(
+                    key="weekly",
+                    label="Weekly",
+                    short="wk",
+                    used_pct=20.0,
+                    resets_at=now + timedelta(days=3, hours=12),
+                ),
+                UsageWindow(key="scoped", label="Opus", used_pct=15.0),
             ],
         )
     )
@@ -276,6 +281,7 @@ def test_expanded_tooltip_hit_test_and_bubble_hover_events(qapp: object, monkeyp
     view = build_bubble_view(state.ordered(), Settings(), now=now)
     first_row_y = PADDING + HEADER_ROW_HEIGHT + 5
     second_row_y = first_row_y + 22
+    third_row_y = second_row_y + 22
     hit = expanded_metric_tooltip_at(view.providers, PADDING, 300, PADDING + 20, first_row_y)
     assert hit is not None
     assert hit[0] == "At current pace: ~70% by reset"
@@ -285,39 +291,41 @@ def test_expanded_tooltip_hit_test_and_bubble_hover_events(qapp: object, monkeyp
     )
     assert expanded_metric_tooltip_at(view.providers, PADDING, 300, 2, first_row_y) is None
     assert (
-        expanded_metric_tooltip_at(view.providers, PADDING, 300, PADDING + 20, second_row_y)
+        expanded_metric_tooltip_at(view.providers, PADDING, 300, PADDING + 20, third_row_y)
         is None
     )
 
-    shown: list[str] = []
-    hidden: list[bool] = []
-    monkeypatch.setattr(
-        QToolTip,
-        "showText",
-        staticmethod(lambda pos, text, widget=None, rect=None: shown.append(text)),
-    )
-    monkeypatch.setattr(QToolTip, "hideText", staticmethod(lambda: hidden.append(True)))
-
     window = BubbleWindow(state, Settings(position=(0, 0)))
-    # Compact mode renders projected mini-bar and suppresses tooltips
+    # Compact mode renders projected mini-bar and never starts tooltip timer
     compact = QPixmap(window.size())
     window.render(compact)
-    compact_event = QHelpEvent(
-        QEvent.Type.ToolTip, QPoint(PADDING + 20, PADDING + 10), QPoint(100, 100)
-    )
-    assert window.event(compact_event) is True
-    assert shown == []
-    assert hidden == [True]
+    window._update_hover_tooltip(PADDING + 20, PADDING + 10)
+    assert window._tooltip_timer.isActive() is False
+    assert window._tooltip.isVisible() is False
 
-    # Expanded mode renders projected bar and shows tooltip on hovered row
+    # Expanded mode schedules and renders tooltip with consistent height across rows
     window._toggle_expanded()
     window._apply_size()
     expanded = QPixmap(window.size())
     window.render(expanded)
-    expanded_event = QHelpEvent(
-        QEvent.Type.ToolTip, QPoint(PADDING + 20, first_row_y), QPoint(100, 100)
-    )
-    assert window.event(expanded_event) is True
-    assert shown == ["At current pace: ~70% by reset"]
+
+    window._update_hover_tooltip(PADDING + 20, first_row_y)
+    assert window._tooltip_timer.isActive() is True
+    window._show_pending_tooltip()
+    assert window._tooltip.isVisible() is True
+    assert window._tooltip._text == "At current pace: ~70% by reset"
+    first_height = window._tooltip.height()
+    tip_pixmap = QPixmap(window._tooltip.size())
+    window._tooltip.render(tip_pixmap)
+    assert tip_pixmap.isNull() is False
+
+    # Moving to the next row while visible updates immediately with the exact same height
+    window._update_hover_tooltip(PADDING + 20, second_row_y)
+    assert window._tooltip._text == "At current pace: ~40% by reset"
+    assert window._tooltip.height() == first_height
+
+    # Moving onto a row with no projection hides the tooltip
+    window._update_hover_tooltip(PADDING + 20, third_row_y)
+    assert window._tooltip.isVisible() is False
 
     window.deleteLater()
