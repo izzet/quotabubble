@@ -25,6 +25,9 @@ _PLAN_NAMES = {
 }
 
 
+_MONTHLY_SECONDS = 30 * 86_400
+
+
 def _limit(value: object) -> float | None:
     """The edit-prediction limit: a number, {"limited": n}, or "unlimited"."""
     if isinstance(value, dict):
@@ -51,6 +54,12 @@ def _windows(plan: dict[str, object]) -> list[UsageWindow]:
         return []
     period = plan.get("subscription_period")
     ends_at = parse_timestamp(period.get("ended_at")) if isinstance(period, dict) else None
+    starts_at = parse_timestamp(period.get("started_at")) if isinstance(period, dict) else None
+    window_seconds = _MONTHLY_SECONDS
+    if starts_at is not None and ends_at is not None:
+        span = int((ends_at - starts_at).total_seconds())
+        if span > 0:
+            window_seconds = span
     return [
         UsageWindow(
             key="edits",
@@ -58,6 +67,7 @@ def _windows(plan: dict[str, object]) -> list[UsageWindow]:
             short="edit",
             used_pct=max(0.0, min(100.0, used / limit * 100)),
             resets_at=ends_at,
+            window_seconds=window_seconds,
         )
     ]
 

@@ -27,6 +27,9 @@ HEADERS = {
 }
 
 
+_MONTHLY_SECONDS = 30 * 86_400
+
+
 class _QuotaSnapshot(BaseModel):
     entitlement: float | None = None
     remaining: float | None = None
@@ -141,6 +144,7 @@ class CopilotProvider:
                     short="pre",
                     used_pct=premium,
                     resets_at=parsed.quota_reset_date,
+                    window_seconds=_MONTHLY_SECONDS,
                 )
             )
         chat = _used_percent(snapshots.chat)
@@ -152,6 +156,7 @@ class CopilotProvider:
                     short="ch",
                     used_pct=chat,
                     resets_at=parsed.quota_reset_date,
+                    window_seconds=_MONTHLY_SECONDS,
                 )
             )
         return windows

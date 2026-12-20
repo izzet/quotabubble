@@ -242,3 +242,82 @@ def test_macos_tray_click_does_not_toggle_window(qapp: object, monkeypatch) -> N
     assert window.isVisible() is False
     tray.deleteLater()
     window.deleteLater()
+
+
+def test_expanded_tooltip_hit_test_and_bubble_hover_events(qapp: object, monkeypatch) -> None:
+    from datetime import UTC, datetime, timedelta
+
+    from PySide6.QtCore import QPoint
+    from PySide6.QtGui import QHelpEvent, QPixmap
+    from PySide6.QtWidgets import QToolTip
+
+    from quotabubble.presentation.builder import build_bubble_view
+    from quotabubble.ui.panel import HEADER_ROW_HEIGHT, PADDING, expanded_metric_tooltip_at
+
+    now = datetime.now(tz=UTC)
+    state = AppState()
+    state.update(
+        UsageSnapshot(
+            provider="claude",
+            display_name="Claude",
+            windows=[
+                UsageWindow(
+                    key="session",
+                    label="5h",
+                    short="5h",
+                    used_pct=35.0,
+                    resets_at=now + timedelta(hours=2, minutes=30),
+                ),
+                UsageWindow(key="weekly", label="Weekly", short="wk", used_pct=15.0),
+            ],
+        )
+    )
+
+    view = build_bubble_view(state.ordered(), Settings(), now=now)
+    first_row_y = PADDING + HEADER_ROW_HEIGHT + 5
+    second_row_y = first_row_y + 22
+    hit = expanded_metric_tooltip_at(view.providers, PADDING, 300, PADDING + 20, first_row_y)
+    assert hit is not None
+    assert hit[0] == "At current pace: ~70% by reset"
+    # Header row, outside horizontal bounds, and metric without reset all return None
+    assert (
+        expanded_metric_tooltip_at(view.providers, PADDING, 300, PADDING + 20, PADDING + 5) is None
+    )
+    assert expanded_metric_tooltip_at(view.providers, PADDING, 300, 2, first_row_y) is None
+    assert (
+        expanded_metric_tooltip_at(view.providers, PADDING, 300, PADDING + 20, second_row_y)
+        is None
+    )
+
+    shown: list[str] = []
+    hidden: list[bool] = []
+    monkeypatch.setattr(
+        QToolTip,
+        "showText",
+        staticmethod(lambda pos, text, widget=None, rect=None: shown.append(text)),
+    )
+    monkeypatch.setattr(QToolTip, "hideText", staticmethod(lambda: hidden.append(True)))
+
+    window = BubbleWindow(state, Settings(position=(0, 0)))
+    # Compact mode renders projected mini-bar and suppresses tooltips
+    compact = QPixmap(window.size())
+    window.render(compact)
+    compact_event = QHelpEvent(
+        QEvent.Type.ToolTip, QPoint(PADDING + 20, PADDING + 10), QPoint(100, 100)
+    )
+    assert window.event(compact_event) is True
+    assert shown == []
+    assert hidden == [True]
+
+    # Expanded mode renders projected bar and shows tooltip on hovered row
+    window._toggle_expanded()
+    window._apply_size()
+    expanded = QPixmap(window.size())
+    window.render(expanded)
+    expanded_event = QHelpEvent(
+        QEvent.Type.ToolTip, QPoint(PADDING + 20, first_row_y), QPoint(100, 100)
+    )
+    assert window.event(expanded_event) is True
+    assert shown == ["At current pace: ~70% by reset"]
+
+    window.deleteLater()

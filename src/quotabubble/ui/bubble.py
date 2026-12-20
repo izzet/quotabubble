@@ -19,11 +19,12 @@ from PySide6.QtGui import (
     QFont,
     QFontMetrics,
     QGuiApplication,
+    QHelpEvent,
     QPainter,
     QPaintEvent,
     QPen,
 )
-from PySide6.QtWidgets import QApplication, QWidget
+from PySide6.QtWidgets import QApplication, QToolTip, QWidget
 
 from quotabubble.app.settings import Settings
 from quotabubble.app.state import AppState
@@ -36,10 +37,12 @@ from quotabubble.ui.context_menu import build_context_menu
 from quotabubble.ui.panel import (
     BAR_HEIGHT,
     PADDING,
+    PROJECTED_TONES,
     TEXT,
     TEXT_DIM,
     TONES,
     expanded_content_height,
+    expanded_metric_tooltip_at,
     paint_expanded,
 )
 
@@ -77,6 +80,16 @@ class BubbleWindow(QWidget):
             | Qt.WindowType.Tool
         )
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+        self.setStyleSheet(
+            f"QToolTip {{"
+            f" background-color: {TOKENS['color']['surface']};"
+            f" color: {TOKENS['color']['text']};"
+            f" border: 1px solid rgba(255, 255, 255, 40);"
+            f" border-radius: 6px;"
+            f" padding: 4px 8px;"
+            f" font-size: 11px;"
+            f"}}"
+        )
 
         self._animation = QPropertyAnimation(self, b"windowOpacity", self)
         self._animation.setEasingCurve(QEasingCurve.Type.InOutQuad)
@@ -203,6 +216,17 @@ class BubbleWindow(QWidget):
             QRectF(bar_left, bar_top, self.MINI_BAR_WIDTH, BAR_HEIGHT), 3, 3
         )
 
+        if (
+            metric.projected_fraction
+            and metric.projected_tone in PROJECTED_TONES
+            and metric.projected_fraction > (metric.bar_fraction or 0)
+        ):
+            projected_fill = self.MINI_BAR_WIDTH * metric.projected_fraction
+            painter.setBrush(PROJECTED_TONES[metric.projected_tone])
+            painter.drawRoundedRect(
+                QRectF(bar_left, bar_top, projected_fill, BAR_HEIGHT), 3, 3
+            )
+
         fill = self.MINI_BAR_WIDTH * (metric.bar_fraction or 0)
         if fill > 0:
             painter.setBrush(TONES[metric.tone])
@@ -276,6 +300,7 @@ class BubbleWindow(QWidget):
                     if moved >= QApplication.startDragDistance():
                         self._dragging = True
                         self._pending_click = False
+                        QToolTip.hideText()
                 if self._dragging:
                     self.move(event.globalPosition().toPoint() - self._drag_offset)
                     event.accept()
@@ -310,6 +335,22 @@ class BubbleWindow(QWidget):
         configure_window(self)
 
     def event(self, event) -> bool:
+        if event.type() == QEvent.Type.ToolTip:
+            if self._expanded and not self._dragging and isinstance(event, QHelpEvent):
+                hit = expanded_metric_tooltip_at(
+                    self._view().providers,
+                    PADDING,
+                    self.width(),
+                    event.pos().x(),
+                    event.pos().y(),
+                )
+                if hit is not None:
+                    text, rect = hit
+                    QToolTip.showText(event.globalPos(), text, self, rect)
+                    return True
+            QToolTip.hideText()
+            event.ignore()
+            return True
         if event.type() in (
             QEvent.Type.ScreenChangeInternal,
             QEvent.Type.DevicePixelRatioChange,
@@ -330,6 +371,7 @@ class BubbleWindow(QWidget):
             self._tick_timer.start()
             self._animate_opacity(self._appearance().hover_opacity)
         else:
+            QToolTip.hideText()
             self._tick_timer.stop()
             if not self.underMouse():
                 self._fade_timer.start(self._appearance().fade_delay_ms)

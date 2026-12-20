@@ -12,6 +12,7 @@ const BUS_NAME = 'dev.izzet.quotabubble';
 const OBJECT_PATH = '/dev/izzet/quotabubble';
 const INTERFACE_NAME = 'dev.izzet.quotabubble.Service1';
 const DRAG_THRESHOLD = 4;
+const TOOLTIP_DELAY_MS = 500;
 const DEFAULT_APPEARANCE = {
     idle_opacity: 0.25,
     hover_opacity: 1,
@@ -32,9 +33,19 @@ export default class QuotaBubbleExtension extends Extension {
         this._menu.addAction('Settings…', () => this._openSettings());
         Main.uiGroup.add_child(this._menu.actor);
         this._menu.actor.hide();
+        this._tooltip = new St.Label({
+            style_class: 'quotabubble-tooltip',
+            visible: false,
+        });
+        Main.uiGroup.add_child(this._tooltip);
+        this._tooltipTarget = null;
         this._buttonPressId = this._actor.connect(
             'button-press-event',
             (_actor, event) => this._beginPointerAction(event),
+        );
+        this._motionId = this._actor.connect(
+            'motion-event',
+            (_actor, event) => this._onMotion(event),
         );
         this._enterId = this._actor.connect('enter-event', () => this._onEnter());
         this._leaveId = this._actor.connect('leave-event', () => this._onLeave());
@@ -58,13 +69,17 @@ export default class QuotaBubbleExtension extends Extension {
         this._userMoved = false;
         this._endPointerAction();
         this._cancelFade();
+        this._hideTooltip();
         if (this._nameWatchId)
             Gio.bus_unwatch_name(this._nameWatchId);
         this._nameWatchId = null;
         this._disconnectService();
         this._menu?.destroy();
         this._menu = null;
+        this._tooltip?.destroy();
+        this._tooltip = null;
         this._actor?.disconnect(this._buttonPressId);
+        this._actor?.disconnect(this._motionId);
         this._actor?.disconnect(this._enterId);
         this._actor?.disconnect(this._leaveId);
         this._actor?.destroy();
@@ -158,12 +173,14 @@ export default class QuotaBubbleExtension extends Extension {
 
     _beginPointerAction(event) {
         if (event.get_button() === Clutter.BUTTON_SECONDARY) {
+            this._hideTooltip();
             this._menu.open();
             return Clutter.EVENT_STOP;
         }
         if (event.get_button() !== Clutter.BUTTON_PRIMARY)
             return Clutter.EVENT_PROPAGATE;
 
+        this._hideTooltip();
         const [x, y] = event.get_coords();
         this._pointerAction = {
             x,
@@ -227,8 +244,10 @@ export default class QuotaBubbleExtension extends Extension {
         if (expanded) {
             this._cancelFade();
             this._setOpacity(this._appearance.hover_opacity);
-        } else if (!this._actor.get_hover()) {
-            this._scheduleFade();
+        } else {
+            this._hideTooltip();
+            if (!this._actor.get_hover())
+                this._scheduleFade();
         }
     }
 
@@ -333,9 +352,69 @@ export default class QuotaBubbleExtension extends Extension {
     }
 
     _onLeave() {
+        this._hideTooltip();
         if (!this._expanded && !this._pointerAction)
             this._scheduleFade();
         return Clutter.EVENT_PROPAGATE;
+    }
+
+    _onMotion(event) {
+        if (!this._expanded || this._pointerAction) {
+            this._hideTooltip();
+            return Clutter.EVENT_PROPAGATE;
+        }
+        const [stageX, stageY] = event.get_coords();
+        const hit = this._renderer?.tooltipAt(stageX - this._actor.x, stageY - this._actor.y);
+        if (!hit) {
+            this._hideTooltip();
+            return Clutter.EVENT_PROPAGATE;
+        }
+        const key = `${hit.rect.y}:${hit.text}`;
+        if (this._tooltipTarget === key)
+            return Clutter.EVENT_PROPAGATE;
+        this._cancelTooltipTimer();
+        this._tooltip?.hide();
+        this._tooltipTarget = key;
+        this._tooltipTimeoutId = GLib.timeout_add(
+            GLib.PRIORITY_DEFAULT,
+            TOOLTIP_DELAY_MS,
+            () => {
+                this._tooltipTimeoutId = null;
+                this._showTooltip(hit.text, hit.rect);
+                return GLib.SOURCE_REMOVE;
+            },
+        );
+        return Clutter.EVENT_PROPAGATE;
+    }
+
+    _showTooltip(text, rect) {
+        if (!this._tooltip || !this._expanded || this._pointerAction)
+            return;
+        this._tooltip.text = text;
+        this._tooltip.show();
+        const stageWidth = global.stage?.width ?? 1920;
+        const stageHeight = global.stage?.height ?? 1080;
+        const [, width] = this._tooltip.get_preferred_width(-1);
+        const [, height] = this._tooltip.get_preferred_height(-1);
+        const x = Math.max(8, Math.min(this._actor.x + rect.x, stageWidth - width - 8));
+        const belowY = this._actor.y + rect.y + rect.height + 4;
+        const y = belowY + height <= stageHeight - 8
+            ? belowY
+            : Math.max(8, this._actor.y + rect.y - height - 4);
+        this._tooltip.set_position(Math.round(x), Math.round(y));
+    }
+
+    _cancelTooltipTimer() {
+        if (this._tooltipTimeoutId) {
+            GLib.Source.remove(this._tooltipTimeoutId);
+            this._tooltipTimeoutId = null;
+        }
+    }
+
+    _hideTooltip() {
+        this._cancelTooltipTimer();
+        this._tooltipTarget = null;
+        this._tooltip?.hide();
     }
 
     _scheduleFade() {

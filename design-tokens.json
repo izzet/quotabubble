@@ -7,7 +7,10 @@
     "track": {"$type": "color", "$value": "#ffffff", "$alpha": 34},
     "ok": {"$type": "color", "$value": "#5ec584"},
     "warning": {"$type": "color", "$value": "#e8b04a"},
-    "critical": {"$type": "color", "$value": "#e85c54"}
+    "critical": {"$type": "color", "$value": "#e85c54"},
+    "okProjected": {"$type": "color", "$value": "#5ec584", "$alpha": 85},
+    "warningProjected": {"$type": "color", "$value": "#e8b04a", "$alpha": 90},
+    "criticalProjected": {"$type": "color", "$value": "#e85c54", "$alpha": 96}
   },
   "size": {
     "compactWidth": {"$type": "number", "$value": 260},

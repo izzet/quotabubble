@@ -30,6 +30,7 @@ class UsageWindow(BaseModel):
     key: str = ""
     short: str | None = None
     resets_at: datetime | None = None
+    window_seconds: int | None = None
     scope: str | None = None
     severity: str | None = None
     active: bool = False

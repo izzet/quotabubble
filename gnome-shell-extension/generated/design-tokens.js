@@ -3,12 +3,15 @@ export const TOKENS = {
   "color": {
     "border": "#ffffff28",
     "critical": "#e85c54",
+    "criticalProjected": "#e85c5460",
     "ok": "#5ec584",
+    "okProjected": "#5ec58455",
     "surface": "#16161a",
     "text": "#ebebf0",
     "textDim": "#9696a0",
     "track": "#ffffff22",
-    "warning": "#e8b04a"
+    "warning": "#e8b04a",
+    "warningProjected": "#e8b04a5a"
   },
   "size": {
     "barHeight": 6,

@@ -1,1 +1,9 @@
 /* The bubble is drawn by renderer.js so Qt and GNOME share the token palette. */
+.quotabubble-tooltip {
+    background-color: #16161a;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 6px;
+    color: #ebebf0;
+    font-size: 11px;
+    padding: 4px 8px;
+}

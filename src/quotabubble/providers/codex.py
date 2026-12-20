@@ -221,6 +221,11 @@ class CodexProvider:
             if window is None:
                 continue
             key = _window_key(window, default_is_weekly)
+            window_seconds = (
+                window.limit_window_seconds
+                if window.limit_window_seconds and window.limit_window_seconds > 0
+                else (604_800 if key == "weekly" else 18_000)
+            )
             windows.append(
                 UsageWindow(
                     key=key,
@@ -228,6 +233,7 @@ class CodexProvider:
                     short="wk" if key == "weekly" else "5h",
                     used_pct=window.used_percent,
                     resets_at=_to_datetime(window.reset_at),
+                    window_seconds=window_seconds,
                 )
             )
 

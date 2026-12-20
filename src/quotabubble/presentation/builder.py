@@ -12,6 +12,7 @@ from quotabubble.providers.base import (
 
 from .formatting import format_age, format_reset
 from .models import AppearanceView, BubbleView, MetricView, ProviderView
+from .pace import project_pace, tone_for_percent
 
 
 def build_bubble_view(
@@ -83,22 +84,22 @@ def _resets_metric(resets: AvailableResets, *, now: datetime | None) -> MetricVi
 
 def _metric_view(window: UsageWindow, *, now: datetime | None) -> MetricView:
     percent = window.used_pct
+    pace = project_pace(window, now=now)
     return MetricView(
         label=window.label,
         compact_label=window.short,
         percent=round(percent),
         bar_fraction=max(0, min(1, percent / 100)),
         tone=_tone(window),
+        projected_fraction=pace.projected_fraction if pace else None,
+        projected_tone=pace.tone if pace else None,
+        pace_tooltip=pace.tooltip if pace else None,
         reset_text=format_reset(window.resets_at, now=now),
     )
 
 
 def _tone(window: UsageWindow) -> str:
-    if window.severity == "critical" or window.used_pct >= 85:
-        return "critical"
-    if window.used_pct >= 60:
-        return "warning"
-    return "ok"
+    return tone_for_percent(window.used_pct, severity=window.severity)
 
 
 def _status_text(status: ProviderStatus) -> str:
