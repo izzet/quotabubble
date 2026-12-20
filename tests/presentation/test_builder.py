@@ -86,17 +86,17 @@ def test_build_bubble_view_keeps_empty_provider_marker_to_one_expanded_label() -
     assert view.providers[0].expanded_metrics[0].detail is None
 
 
-def test_build_bubble_view_preserves_usage_severity_when_showing_remaining() -> None:
+def test_build_bubble_view_marks_high_usage_critical() -> None:
     snapshot = UsageSnapshot(
         provider="claude",
         display_name="Claude",
         windows=[UsageWindow(key="session", label="Session", used_pct=90)],
     )
 
-    view = build_bubble_view([snapshot], Settings(show_remaining=True))
+    view = build_bubble_view([snapshot], Settings())
 
     metric = view.providers[0].compact_metrics[0]
-    assert metric.percent == 10
+    assert metric.percent == 90
     assert metric.tone == "critical"
 
 

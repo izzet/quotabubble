@@ -69,7 +69,6 @@ class Settings(BaseModel):
     hover_opacity: float = 1.0
     fade_delay_ms: int = 700
     fade_duration_ms: int = 180
-    show_remaining: bool = False
     launch_at_login: bool = False
     refresh_interval_ms: int = 300_000
     enabled_providers: list[str] | None = None

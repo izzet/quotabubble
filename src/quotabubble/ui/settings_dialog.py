@@ -97,9 +97,6 @@ class SettingsDialog(QDialog):
         self.refresh.setSuffix(" s")
         self.refresh.setValue(max(60, settings.refresh_interval_ms // 1000))
 
-        self.show_remaining = QCheckBox("Show percentage remaining")
-        self.show_remaining.setChecked(settings.show_remaining)
-
         self.launch_at_login = QCheckBox("Launch at login")
         self.launch_at_login.setChecked(settings.launch_at_login)
         if is_packaged():
@@ -116,7 +113,6 @@ class SettingsDialog(QDialog):
         form.addRow("Idle opacity", self.opacity)
         form.addRow("Fade delay", self.fade_delay)
         form.addRow("Refresh interval", self.refresh)
-        form.addRow("", self.show_remaining)
         form.addRow("", self.launch_at_login)
         form.addRow("", self.history_enabled)
         form.addRow(self._build_notifications())
@@ -302,7 +298,6 @@ class SettingsDialog(QDialog):
         self._settings.idle_opacity = self.opacity.value() / 100
         self._settings.fade_delay_ms = self.fade_delay.value()
         self._settings.refresh_interval_ms = self.refresh.value() * 1000
-        self._settings.show_remaining = self.show_remaining.isChecked()
         self._settings.launch_at_login = self.launch_at_login.isChecked()
         self._settings.history_enabled = self.history_enabled.isChecked()
         self._settings.notify_usage = self.notify_usage.isChecked()

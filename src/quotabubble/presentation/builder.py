@@ -24,14 +24,12 @@ def build_bubble_view(
             fade_delay_ms=settings.fade_delay_ms,
             fade_duration_ms=settings.fade_duration_ms,
         ),
-        providers=[_provider_view(snapshot, settings, now=now) for snapshot in snapshots],
+        providers=[_provider_view(snapshot, now=now) for snapshot in snapshots],
         position=settings.position,
     )
 
 
-def _provider_view(
-    snapshot: UsageSnapshot, settings: Settings, *, now: datetime | None
-) -> ProviderView:
+def _provider_view(snapshot: UsageSnapshot, *, now: datetime | None) -> ProviderView:
     trailing = snapshot.plan
     if snapshot.stale:
         age = format_age(snapshot.fetched_at, now=now)
@@ -53,7 +51,7 @@ def _provider_view(
             expanded_metrics=expanded,
         )
 
-    metrics = [_metric_view(window, settings, now=now) for window in snapshot.windows]
+    metrics = [_metric_view(window, now=now) for window in snapshot.windows]
     if snapshot.credits is not None:
         metrics.append(MetricView(label="Credits", detail=snapshot.credits.display))
     if not metrics and (snapshot.resets is None or snapshot.resets.count <= 0):
@@ -83,8 +81,8 @@ def _resets_metric(resets: AvailableResets, *, now: datetime | None) -> MetricVi
     )
 
 
-def _metric_view(window: UsageWindow, settings: Settings, *, now: datetime | None) -> MetricView:
-    percent = 100 - window.used_pct if settings.show_remaining else window.used_pct
+def _metric_view(window: UsageWindow, *, now: datetime | None) -> MetricView:
+    percent = window.used_pct
     return MetricView(
         label=window.label,
         compact_label=window.short,
