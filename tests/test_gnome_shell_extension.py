@@ -68,6 +68,13 @@ def test_extension_places_a_new_bubble_inside_the_work_area() -> None:
     assert "'workareas-changed'" in source
 
 
+def test_extension_grabs_the_pointer_while_dragging() -> None:
+    source = (EXTENSION_DIR / "extension.js").read_text(encoding="utf-8")
+
+    assert "global.stage.grab(this._actor)" in source
+    assert "this._pointerGrab?.dismiss()" in source
+
+
 def test_extension_renderer_uses_the_presentation_contract() -> None:
     source = (EXTENSION_DIR / "renderer.js").read_text(encoding="utf-8")
 

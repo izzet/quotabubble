@@ -52,6 +52,10 @@ export default class QuotaBubbleExtension extends Extension {
         );
         this._enterId = this._actor.connect('enter-event', () => this._onEnter());
         this._leaveId = this._actor.connect('leave-event', () => this._onLeave());
+        this._capturedId = this._actor.connect(
+            'captured-event',
+            (_actor, event) => this._handleCapturedEvent(event),
+        );
         Main.layoutManager.addChrome(this._actor, {
             affectsStruts: false,
             trackFullscreen: false,
@@ -94,6 +98,7 @@ export default class QuotaBubbleExtension extends Extension {
         this._actor?.disconnect(this._motionId);
         this._actor?.disconnect(this._enterId);
         this._actor?.disconnect(this._leaveId);
+        this._actor?.disconnect(this._capturedId);
         this._actor?.destroy();
         this._actor = null;
     }
@@ -249,10 +254,9 @@ export default class QuotaBubbleExtension extends Extension {
         };
         this._cancelFade();
         this._setOpacity(this._appearance.hover_opacity);
-        this._stageEventId = global.stage.connect(
-            'captured-event',
-            (_stage, capturedEvent) => this._handleCapturedEvent(capturedEvent),
-        );
+        // Without a grab, events go to whatever window is under the pointer as soon as
+        // it leaves the bubble, which loses a fast drag and its button release.
+        this._pointerGrab = global.stage.grab(this._actor);
         return Clutter.EVENT_STOP;
     }
 
@@ -289,11 +293,9 @@ export default class QuotaBubbleExtension extends Extension {
     }
 
     _endPointerAction() {
-        if (this._stageEventId) {
-            global.stage.disconnect(this._stageEventId);
-            this._stageEventId = null;
-        }
         this._pointerAction = null;
+        this._pointerGrab?.dismiss();
+        this._pointerGrab = null;
     }
 
     _setExpanded(expanded) {
