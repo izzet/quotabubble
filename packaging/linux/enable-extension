@@ -1,0 +1,27 @@
+#!/bin/sh
+# Runs at login (see dev.izzet.QuotaBubble.EnableExtension.desktop) and turns the GNOME
+# extension on once per user. The package cannot do this at install time: enabling is a
+# per-user setting, and GNOME only finds a new extension at the next login.
+
+uuid=quotabubble@izzet.dev
+state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/quotabubble"
+marker="$state_dir/extension-enabled-once"
+
+[ -e "$marker" ] && exit 0
+
+# GNOME lists an extension here once the user has turned it off, so leave it off.
+case "$(gsettings get org.gnome.shell disabled-extensions 2>/dev/null)" in
+    *"'$uuid'"*) ;;
+    *)
+        # GNOME Shell may still be starting. Without success there is no marker, so the
+        # next login tries again.
+        attempt=1
+        until gnome-extensions enable "$uuid" 2>/dev/null; do
+            [ "$attempt" -ge 10 ] && exit 0
+            attempt=$((attempt + 1))
+            sleep 2
+        done
+        ;;
+esac
+
+mkdir -p "$state_dir" && : > "$marker"

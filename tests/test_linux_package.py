@@ -73,6 +73,11 @@ def test_debian_package_contains_the_native_gnome_installation(tmp_path: Path) -
     assert "usr/share/applications/dev.izzet.QuotaBubbleSettings.desktop" in contents
     assert "usr/share/icons/hicolor/scalable/apps/dev.izzet.QuotaBubble.svg" in contents
 
+    assert "usr/lib/quotabubble/enable-extension" in contents
+    autostart = "etc/xdg/autostart/dev.izzet.QuotaBubble.EnableExtension.desktop"
+    assert autostart in contents
+    assert (control_dir / "conffiles").read_text(encoding="utf-8") == f"/{autostart}\n"
+
     postinst = control_dir / "postinst"
     postrm = control_dir / "postrm"
     assert postinst.is_file()
