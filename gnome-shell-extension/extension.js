@@ -13,6 +13,8 @@ const OBJECT_PATH = '/dev/izzet/quotabubble';
 const INTERFACE_NAME = 'dev.izzet.quotabubble.Service1';
 const DRAG_THRESHOLD = 4;
 const TOOLTIP_DELAY_MS = 500;
+const DEFAULT_MARGIN = 24;
+const SERVICE_RESTART_DELAY_S = 30;
 const DEFAULT_APPEARANCE = {
     idle_opacity: 0.25,
     hover_opacity: 1,
@@ -25,6 +27,7 @@ export default class QuotaBubbleExtension extends Extension {
         this._enabled = true;
         this._expanded = false;
         this._userMoved = false;
+        this._hasSavedPosition = false;
         this._appearance = DEFAULT_APPEARANCE;
         this._renderer = new BubbleRenderer();
         this._actor = this._renderer.actor;
@@ -49,16 +52,25 @@ export default class QuotaBubbleExtension extends Extension {
         );
         this._enterId = this._actor.connect('enter-event', () => this._onEnter());
         this._leaveId = this._actor.connect('leave-event', () => this._onLeave());
+        this._capturedId = this._actor.connect(
+            'captured-event',
+            (_actor, event) => this._handleCapturedEvent(event),
+        );
         Main.layoutManager.addChrome(this._actor, {
             affectsStruts: false,
             trackFullscreen: false,
         });
-        this._actor.set_position(24, 24);
+        this._placeByDefault();
+        // The dock and the top bar can claim their space after this extension loads.
+        this._workareasId = global.display.connect(
+            'workareas-changed',
+            () => this._placeByDefault(),
+        );
         this._setOpacity(this._appearance.idle_opacity, true);
         this._nameWatchId = Gio.bus_watch_name(
             Gio.BusType.SESSION,
             BUS_NAME,
-            Gio.BusNameWatcherFlags.NONE,
+            Gio.BusNameWatcherFlags.AUTO_START,
             () => this._connectService(),
             () => this._serviceVanished(),
         );
@@ -69,7 +81,11 @@ export default class QuotaBubbleExtension extends Extension {
         this._userMoved = false;
         this._endPointerAction();
         this._cancelFade();
+        this._cancelServiceRestart();
         this._hideTooltip();
+        if (this._workareasId)
+            global.display.disconnect(this._workareasId);
+        this._workareasId = null;
         if (this._nameWatchId)
             Gio.bus_unwatch_name(this._nameWatchId);
         this._nameWatchId = null;
@@ -82,11 +98,13 @@ export default class QuotaBubbleExtension extends Extension {
         this._actor?.disconnect(this._motionId);
         this._actor?.disconnect(this._enterId);
         this._actor?.disconnect(this._leaveId);
+        this._actor?.disconnect(this._capturedId);
         this._actor?.destroy();
         this._actor = null;
     }
 
     async _connectService() {
+        this._cancelServiceRestart();
         this._disconnectService();
         try {
             const proxy = await this._createProxy();
@@ -127,8 +145,53 @@ export default class QuotaBubbleExtension extends Extension {
 
     _serviceVanished() {
         this._disconnectService();
-        if (this._enabled)
-            this._renderFallback('Service unavailable');
+        if (!this._enabled)
+            return;
+        this._renderFallback('Service unavailable');
+        this._scheduleServiceRestart();
+    }
+
+    // The name watch only starts the service once, so a service that exits later has
+    // to be started again here. The delay keeps a crashing service from looping.
+    _scheduleServiceRestart() {
+        this._cancelServiceRestart();
+        this._restartTimeoutId = GLib.timeout_add_seconds(
+            GLib.PRIORITY_DEFAULT,
+            SERVICE_RESTART_DELAY_S,
+            () => {
+                this._restartTimeoutId = null;
+                this._startService();
+                return GLib.SOURCE_REMOVE;
+            },
+        );
+    }
+
+    _cancelServiceRestart() {
+        if (this._restartTimeoutId) {
+            GLib.Source.remove(this._restartTimeoutId);
+            this._restartTimeoutId = null;
+        }
+    }
+
+    _startService() {
+        Gio.DBus.session.call(
+            'org.freedesktop.DBus',
+            '/org/freedesktop/DBus',
+            'org.freedesktop.DBus',
+            'StartServiceByName',
+            new GLib.Variant('(su)', [BUS_NAME, 0]),
+            null,
+            Gio.DBusCallFlags.NONE,
+            -1,
+            null,
+            (connection, result) => {
+                try {
+                    connection.call_finish(result);
+                } catch (error) {
+                    console.error(`QuotaBubble could not start its service: ${error.message}`);
+                }
+            },
+        );
     }
 
     _createProxy() {
@@ -191,10 +254,9 @@ export default class QuotaBubbleExtension extends Extension {
         };
         this._cancelFade();
         this._setOpacity(this._appearance.hover_opacity);
-        this._stageEventId = global.stage.connect(
-            'captured-event',
-            (_stage, capturedEvent) => this._handleCapturedEvent(capturedEvent),
-        );
+        // Without a grab, events go to whatever window is under the pointer as soon as
+        // it leaves the bubble, which loses a fast drag and its button release.
+        this._pointerGrab = global.stage.grab(this._actor);
         return Clutter.EVENT_STOP;
     }
 
@@ -231,11 +293,9 @@ export default class QuotaBubbleExtension extends Extension {
     }
 
     _endPointerAction() {
-        if (this._stageEventId) {
-            global.stage.disconnect(this._stageEventId);
-            this._stageEventId = null;
-        }
         this._pointerAction = null;
+        this._pointerGrab?.dismiss();
+        this._pointerGrab = null;
     }
 
     _setExpanded(expanded) {
@@ -249,6 +309,15 @@ export default class QuotaBubbleExtension extends Extension {
             if (!this._actor.get_hover())
                 this._scheduleFade();
         }
+    }
+
+    _placeByDefault() {
+        if (this._userMoved || this._hasSavedPosition || this._pointerAction)
+            return;
+        if (!Main.layoutManager.primaryMonitor)
+            return;
+        const area = Main.layoutManager.getWorkAreaForMonitor(Main.layoutManager.primaryIndex);
+        this._actor?.set_position(area.x + DEFAULT_MARGIN, area.y + DEFAULT_MARGIN);
     }
 
     _restorePosition(x, y) {
@@ -286,8 +355,10 @@ export default class QuotaBubbleExtension extends Extension {
             if (state.version !== 1 || !Array.isArray(state.providers))
                 throw new Error('unsupported presentation contract');
             this._applyAppearance(state.appearance ?? DEFAULT_APPEARANCE);
-            if (Array.isArray(state.position) && state.position.length === 2 && !this._userMoved)
+            if (Array.isArray(state.position) && state.position.length === 2 && !this._userMoved) {
+                this._hasSavedPosition = true;
                 this._restorePosition(state.position[0], state.position[1]);
+            }
             this._renderer?.setView(state);
         } catch (error) {
             console.error(`QuotaBubble received an invalid service state: ${error.message}`);
@@ -308,7 +379,11 @@ export default class QuotaBubbleExtension extends Extension {
     }
 
     _requestRefresh() {
-        this._proxy?.call(
+        if (!this._proxy) {
+            this._startService();
+            return;
+        }
+        this._proxy.call(
             'Refresh',
             null,
             Gio.DBusCallFlags.NONE,

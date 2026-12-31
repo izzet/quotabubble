@@ -167,7 +167,7 @@ export class BubbleRenderer {
                 this._paintMini(cr, metrics[0], firstRight, y, provider.stale);
             if (metrics.length > 1 && Number.isInteger(metrics[1].percent))
                 this._paintMini(cr, metrics[1], secondRight, y, provider.stale);
-            else if (metrics.length > 0 && metrics[0].percent === null)
+            else if (metrics.length > 0 && !Number.isInteger(metrics[0].percent))
                 text(cr, metrics[0].detail ?? metrics[0].label, width - size.padding, baseline, {
                     align: 'right', color: metrics[0].detail != null ? color.text : color.textDim,
                 });

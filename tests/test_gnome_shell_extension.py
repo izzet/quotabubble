@@ -53,6 +53,28 @@ def test_extension_has_its_required_entrypoint() -> None:
     assert "_hideTooltip" in source
 
 
+def test_extension_starts_the_service_when_it_is_not_running() -> None:
+    source = (EXTENSION_DIR / "extension.js").read_text(encoding="utf-8")
+
+    assert "Gio.BusNameWatcherFlags.AUTO_START" in source
+    assert "'StartServiceByName'" in source
+    assert "_scheduleServiceRestart" in source
+
+
+def test_extension_places_a_new_bubble_inside_the_work_area() -> None:
+    source = (EXTENSION_DIR / "extension.js").read_text(encoding="utf-8")
+
+    assert "getWorkAreaForMonitor" in source
+    assert "'workareas-changed'" in source
+
+
+def test_extension_grabs_the_pointer_while_dragging() -> None:
+    source = (EXTENSION_DIR / "extension.js").read_text(encoding="utf-8")
+
+    assert "global.stage.grab(this._actor)" in source
+    assert "this._pointerGrab?.dismiss()" in source
+
+
 def test_extension_renderer_uses_the_presentation_contract() -> None:
     source = (EXTENSION_DIR / "renderer.js").read_text(encoding="utf-8")
 
@@ -71,6 +93,8 @@ def test_extension_renderer_uses_the_presentation_contract() -> None:
     assert "projected_fraction" in source
     assert "projected_tone" in source
     assert "tooltipAt(x, y)" in source
+    # The extension's own fallback view has no percent at all, so null is not enough.
+    assert "percent === null" not in source
 
 
 def test_package_activates_the_extension_service_on_the_session_bus() -> None:
