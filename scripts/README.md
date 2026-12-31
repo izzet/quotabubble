@@ -11,7 +11,7 @@ uv run python scripts/make_assets.py demo social
 
 | Target | Writes | Used for |
 |---|---|---|
-| `screenshots` | `assets/` and `website/public/`: `screenshot-compact.png`, `screenshot-expanded.png` | README, website |
+| `screenshots` | `assets/` and `website/public/`: `screenshot-compact.png`, `screenshot-expanded.png` | website |
 | `social` | `assets/og.png`, `website/public/og.png` (1200x630) | link previews |
 | | `build/social/square.png` (1080x1080), `github-preview.png` (1280x640) | posts, the repository's social preview (upload by hand) |
 | `store` | `build/store-screenshots/`: four 1920x1080 images and `captions.txt` | Microsoft Store listing (upload by hand) |

@@ -75,6 +75,9 @@ const features = [
   ["Drag anywhere", "Move it across monitors, and its position is remembered."],
   ["Stays accurate", "Refreshes every 5 minutes and keeps the last good values through transient errors."],
   ["Local only", "Reuses the credentials your tools already store. No telemetry, no server."],
+  ["Pace projection", "Each bar shows where you are heading, and warns if you will run out before the reset."],
+  ["Usage alerts", "Optional notifications at the thresholds you choose, and when a limit recovers."],
+  ["Reset reminders", "A nudge before an available reset expires, so it does not go to waste."],
 ];
 
 const faq = [
@@ -129,7 +132,7 @@ const faq = [
     <meta property="og:image" content={ogCard} />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="The QuotaBubble widget showing Claude, Codex and Copilot usage." />
+    <meta property="og:image:alt" content="The QuotaBubble widget showing usage limits for six AI tools." />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="QuotaBubble — your AI usage limits, always in sight" />
     <meta name="twitter:description" content="Your AI usage limits, always in sight." />
@@ -185,10 +188,52 @@ const faq = [
           const alt = document.querySelector(".alt-downloads");
           if (alt) alt.hidden = false;
         </script>
-        <div class="shots">
-          <img src={`${base}screenshot-compact.png`} width="260" alt="Idle bubble" />
-          <img src={`${base}screenshot-expanded.png`} width="300" alt="Expanded detail" />
+        <div class="demo">
+          <video
+            id="demo"
+            width="1142"
+            height="796"
+            muted
+            loop
+            playsinline
+            preload="none"
+            poster={`${base}demo-poster.png`}
+            aria-label="Time-lapse of the QuotaBubble widget: usage builds up across several AI tools, a bar shows it is on course to run out before the reset, and a tooltip says about an hour is left"
+          >
+            <source src={`${base}demo.mp4`} type="video/mp4" />
+          </video>
+          <button id="demo-toggle" type="button" hidden>Play</button>
         </div>
+        <img
+          class="demo-still"
+          src={`${base}screenshot-compact.png`}
+          width="360"
+          alt="The QuotaBubble widget showing usage limits for six AI tools"
+        />
+        <script>
+          const video = document.getElementById("demo") as HTMLVideoElement | null;
+          const toggle = document.getElementById("demo-toggle");
+          if (video && toggle) {
+            // Phones get the still instead, and reduced motion waits for the Play button.
+            const wide = window.matchMedia("(min-width: 641px)");
+            const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+            let paused = reduced.matches;
+            const apply = () => {
+              if (wide.matches && !paused) video.play().catch(() => {});
+              else video.pause();
+            };
+            const label = () => (toggle.textContent = video.paused ? "Play" : "Pause");
+            video.addEventListener("play", label);
+            video.addEventListener("pause", label);
+            toggle.addEventListener("click", () => {
+              paused = !video.paused;
+              apply();
+            });
+            wide.addEventListener("change", apply);
+            toggle.hidden = false;
+            apply();
+          }
+        </script>
       </section>
 
       <section>
@@ -634,16 +679,48 @@ quotabubble`}</code></pre>
     justify-content: center;
     flex-wrap: wrap;
   }
-  .shots {
-    display: flex;
-    gap: 20px;
-    justify-content: center;
-    align-items: center;
+  .demo {
+    position: relative;
     margin-top: 40px;
-    flex-wrap: wrap;
   }
-  .shots img {
+  .demo video {
+    display: block;
+    width: 100%;
+    height: auto;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+  }
+  .demo button {
+    position: absolute;
+    right: 12px;
+    bottom: 12px;
+    padding: 4px 12px;
+    font: inherit;
+    font-size: 13px;
+    color: var(--text);
+    background: rgba(14, 14, 17, 0.75);
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    cursor: pointer;
+  }
+  .demo button:hover,
+  .demo button:focus-visible {
+    border-color: var(--accent);
+  }
+  .demo-still {
+    display: none;
+    max-width: 100%;
+    height: auto;
+    margin: 32px auto 0;
     filter: drop-shadow(0 10px 30px rgba(0, 0, 0, 0.5));
+  }
+  @media (max-width: 640px) {
+    .demo {
+      display: none;
+    }
+    .demo-still {
+      display: block;
+    }
   }
   .grid {
     list-style: none;
