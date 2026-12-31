@@ -93,6 +93,8 @@ def test_extension_renderer_uses_the_presentation_contract() -> None:
     assert "projected_fraction" in source
     assert "projected_tone" in source
     assert "tooltipAt(x, y)" in source
+    # The extension's own fallback view has no percent at all, so null is not enough.
+    assert "percent === null" not in source
 
 
 def test_package_activates_the_extension_service_on_the_session_bus() -> None:
