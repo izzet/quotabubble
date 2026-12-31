@@ -12,7 +12,7 @@
 QuotaBubble is a small, frameless desktop widget that keeps the usage limits for your AI coding tools visible without opening a dashboard, terminal, or browser. It floats above your windows, fades to almost nothing when idle, and expands into a compact detail panel when you click it.
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/izzet/quotabubble/main/assets/demo.gif" width="640"
+  <img src="https://raw.githubusercontent.com/izzet/quotabubble/main/assets/demo.gif" width="560"
        alt="Time-lapse of the QuotaBubble widget: usage builds up across several AI tools, a bar shows it is on course to run out before the reset, and a tooltip says about an hour is left">
 </p>
 
