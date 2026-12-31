@@ -10,6 +10,23 @@ from tomllib import loads
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 PACKAGE_NAME = "quotabubble"
 LIBRARY_DIR = Path("usr/lib") / PACKAGE_NAME
+# System libraries the PyInstaller bundle does not include. The xcb ones are needed by
+# Qt's X11 platform plugin, without which the settings app aborts on an X11 session.
+DEPENDS = (
+    "libegl1",
+    "libglib2.0-0",
+    "libgl1",
+    "libxkbcommon0",
+    "libxcb-cursor0",
+    "libxcb-icccm4",
+    "libxcb-image0",
+    "libxcb-keysyms1",
+    "libxcb-render-util0",
+    "libxcb-shape0",
+    "libxcb-util1",
+    "libxcb-xkb1",
+    "libxkbcommon-x11-0",
+)
 EXTENSION_DIR = Path("usr/share/gnome-shell/extensions/quotabubble@izzet.dev")
 
 
@@ -24,7 +41,7 @@ Version: {version}
 Section: utils
 Priority: optional
 Architecture: amd64
-Depends: libegl1, libglib2.0-0, libgl1, libxkbcommon0
+Depends: {", ".join(DEPENDS)}
 Recommends: gnome-shell
 Maintainer: Izzet Yildirim <izzet@izzet.dev>
 Description: Desktop AI coding quota monitor for GNOME
