@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.4.1](https://github.com/izzet/quotabubble/compare/v0.4.0...v0.4.1) (2026-12-31)
+
+
+### Bug Fixes
+
+* **gnome:** keep a new bubble clear of the dock and top bar ([e3d612a](https://github.com/izzet/quotabubble/commit/e3d612ab7c8871fffe3b4fd30db4e2a643c21610))
+* **gnome:** show the service unavailable message in the compact bubble ([28a430e](https://github.com/izzet/quotabubble/commit/28a430e7fd56c4a58b100636cf49fd8e696bc08e))
+* **gnome:** start the service when it is not running ([0a818ed](https://github.com/izzet/quotabubble/commit/0a818edc2ba30228aa0470e9004614690c4b88bf))
+* **gnome:** stop losing fast drags ([4f33be6](https://github.com/izzet/quotabubble/commit/4f33be6f8169e3c3556391d2402b28aab4c44204))
+* **linux:** declare the installed size of the deb package ([ff9a57c](https://github.com/izzet/quotabubble/commit/ff9a57c7cff51adc7f162640edbfea95337ff346))
+* **linux:** declare the X11 libraries the deb package needs ([a772488](https://github.com/izzet/quotabubble/commit/a7724884f614d76741b5cccdc12a509beeda7220))
+
 ## [0.4.0](https://github.com/izzet/quotabubble/compare/v0.3.2...v0.4.0) (2026-12-31)
 
 
