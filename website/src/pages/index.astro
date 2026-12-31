@@ -385,10 +385,11 @@ scoop install izzet/quotabubble</code></pre>
           <h3>Ubuntu GNOME</h3>
           <p>
             Download <code>QuotaBubble-linux-amd64.deb</code> from <a href={releases}>Releases</a>, then
-            install it and enable the GNOME extension:
+            install it:
           </p>
-          <pre><code>sudo apt install ./QuotaBubble-linux-amd64.deb
-gnome-extensions enable quotabubble@izzet.dev</code></pre>
+          <pre><code>sudo apt install ./QuotaBubble-linux-amd64.deb</code></pre>
+          <p>Log out and back in so that GNOME finds the extension, then enable it:</p>
+          <pre><code>gnome-extensions enable quotabubble@izzet.dev</code></pre>
           <p>
             Open <code>quotabubble-settings</code> to choose providers, notifications, and launch at login.
           </p>

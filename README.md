@@ -118,10 +118,17 @@ For the Ubuntu GNOME extension, download `QuotaBubble-linux-amd64.deb` from the 
 
 ```bash
 sudo apt install ./QuotaBubble-linux-amd64.deb
+```
+
+Log out and back in so that GNOME finds the extension, then enable it:
+
+```bash
 gnome-extensions enable quotabubble@izzet.dev
 ```
 
-The extension activates the user-session service on demand. Open `quotabubble-settings` to configure providers, notifications, and launch at login.
+The bubble appears next to the dock, faint until you hover over it. The extension starts its background service by itself, also at login. Right-click the bubble and choose **Settings…** to configure providers and notifications.
+
+To update, download the new `.deb`, install it the same way, then log out and back in.
 
 ### macOS
 
