@@ -13,6 +13,7 @@ const OBJECT_PATH = '/dev/izzet/quotabubble';
 const INTERFACE_NAME = 'dev.izzet.quotabubble.Service1';
 const DRAG_THRESHOLD = 4;
 const TOOLTIP_DELAY_MS = 500;
+const DEFAULT_MARGIN = 24;
 const SERVICE_RESTART_DELAY_S = 30;
 const DEFAULT_APPEARANCE = {
     idle_opacity: 0.25,
@@ -26,6 +27,7 @@ export default class QuotaBubbleExtension extends Extension {
         this._enabled = true;
         this._expanded = false;
         this._userMoved = false;
+        this._hasSavedPosition = false;
         this._appearance = DEFAULT_APPEARANCE;
         this._renderer = new BubbleRenderer();
         this._actor = this._renderer.actor;
@@ -54,7 +56,12 @@ export default class QuotaBubbleExtension extends Extension {
             affectsStruts: false,
             trackFullscreen: false,
         });
-        this._actor.set_position(24, 24);
+        this._placeByDefault();
+        // The dock and the top bar can claim their space after this extension loads.
+        this._workareasId = global.display.connect(
+            'workareas-changed',
+            () => this._placeByDefault(),
+        );
         this._setOpacity(this._appearance.idle_opacity, true);
         this._nameWatchId = Gio.bus_watch_name(
             Gio.BusType.SESSION,
@@ -72,6 +79,9 @@ export default class QuotaBubbleExtension extends Extension {
         this._cancelFade();
         this._cancelServiceRestart();
         this._hideTooltip();
+        if (this._workareasId)
+            global.display.disconnect(this._workareasId);
+        this._workareasId = null;
         if (this._nameWatchId)
             Gio.bus_unwatch_name(this._nameWatchId);
         this._nameWatchId = null;
@@ -299,6 +309,15 @@ export default class QuotaBubbleExtension extends Extension {
         }
     }
 
+    _placeByDefault() {
+        if (this._userMoved || this._hasSavedPosition || this._pointerAction)
+            return;
+        if (!Main.layoutManager.primaryMonitor)
+            return;
+        const area = Main.layoutManager.getWorkAreaForMonitor(Main.layoutManager.primaryIndex);
+        this._actor?.set_position(area.x + DEFAULT_MARGIN, area.y + DEFAULT_MARGIN);
+    }
+
     _restorePosition(x, y) {
         const width = this._actor?.width || 48;
         const height = this._actor?.height || 48;
@@ -334,8 +353,10 @@ export default class QuotaBubbleExtension extends Extension {
             if (state.version !== 1 || !Array.isArray(state.providers))
                 throw new Error('unsupported presentation contract');
             this._applyAppearance(state.appearance ?? DEFAULT_APPEARANCE);
-            if (Array.isArray(state.position) && state.position.length === 2 && !this._userMoved)
+            if (Array.isArray(state.position) && state.position.length === 2 && !this._userMoved) {
+                this._hasSavedPosition = true;
                 this._restorePosition(state.position[0], state.position[1]);
+            }
             this._renderer?.setView(state);
         } catch (error) {
             console.error(`QuotaBubble received an invalid service state: ${error.message}`);

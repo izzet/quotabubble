@@ -61,6 +61,13 @@ def test_extension_starts_the_service_when_it_is_not_running() -> None:
     assert "_scheduleServiceRestart" in source
 
 
+def test_extension_places_a_new_bubble_inside_the_work_area() -> None:
+    source = (EXTENSION_DIR / "extension.js").read_text(encoding="utf-8")
+
+    assert "getWorkAreaForMonitor" in source
+    assert "'workareas-changed'" in source
+
+
 def test_extension_renderer_uses_the_presentation_contract() -> None:
     source = (EXTENSION_DIR / "renderer.js").read_text(encoding="utf-8")
 
