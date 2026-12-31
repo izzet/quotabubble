@@ -38,7 +38,11 @@ class _IndividualUsage(BaseModel):
     plan: _PlanUsage | None = None
 
 
+_MONTHLY_SECONDS = 30 * 86_400
+
+
 class _UsageSummary(BaseModel):
+    billing_cycle_start: datetime | None = Field(default=None, alias="billingCycleStart")
     billing_cycle_end: datetime | None = Field(default=None, alias="billingCycleEnd")
     membership_type: str | None = Field(default=None, alias="membershipType")
     is_unlimited: bool = Field(default=False, alias="isUnlimited")
@@ -103,6 +107,12 @@ class CursorProvider:
         if plan is None or not plan.enabled:
             return []
 
+        window_seconds = _MONTHLY_SECONDS
+        if parsed.billing_cycle_start and parsed.billing_cycle_end:
+            span = int((parsed.billing_cycle_end - parsed.billing_cycle_start).total_seconds())
+            if span > 0:
+                window_seconds = span
+
         windows: list[UsageWindow] = []
         if plan.auto_percent_used is not None:
             windows.append(
@@ -112,6 +122,7 @@ class CursorProvider:
                     short="auto",
                     used_pct=plan.auto_percent_used,
                     resets_at=parsed.billing_cycle_end,
+                    window_seconds=window_seconds,
                 )
             )
         if plan.api_percent_used is not None:
@@ -122,6 +133,7 @@ class CursorProvider:
                     short="api",
                     used_pct=plan.api_percent_used,
                     resets_at=parsed.billing_cycle_end,
+                    window_seconds=window_seconds,
                 )
             )
         return windows

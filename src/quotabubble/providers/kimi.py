@@ -5,10 +5,10 @@ import sys
 import time
 from collections.abc import Callable
 from datetime import datetime
-from importlib import metadata
 
 import httpx2
 
+from quotabubble import __version__
 from quotabubble.credentials.kimi import (
     KimiCodeLogin,
     kimi_code_base_url,
@@ -55,6 +55,17 @@ def _used_pct(detail: dict[str, object]) -> float | None:
             return None
         used = limit - remaining
     return max(0.0, min(100.0, used / limit * 100))
+
+
+def _window_duration_seconds(window: object) -> int | None:
+    if not isinstance(window, dict):
+        return None
+    duration = as_number(window.get("duration"))
+    unit = _MINUTES_PER_UNIT.get(str(window.get("timeUnit")))
+    if not duration or unit is None:
+        return None
+    seconds = int(duration * unit * 60)
+    return seconds if seconds > 0 else None
 
 
 def _window_label(window: object) -> tuple[str, str] | None:
@@ -106,6 +117,7 @@ def _windows(payload: dict[str, object]) -> list[UsageWindow]:
                     short=short,
                     used_pct=used,
                     resets_at=_reset_time(detail),
+                    window_seconds=_window_duration_seconds(item.get("window")),
                 )
             )
     usage = payload.get("usage")
@@ -138,18 +150,11 @@ def _ascii(value: str, fallback: str = "unknown") -> str:
     return cleaned or fallback
 
 
-def _version() -> str:
-    try:
-        return metadata.version("quotabubble")
-    except metadata.PackageNotFoundError:
-        return "development"
-
-
 def _identity_headers() -> dict[str, str]:
     return {
-        "User-Agent": f"QuotaBubble/{_version()}",
+        "User-Agent": f"QuotaBubble/{__version__}",
         "X-Msh-Platform": "kimi_code_cli",
-        "X-Msh-Version": _version(),
+        "X-Msh-Version": __version__,
         "X-Msh-Device-Name": _ascii(socket.gethostname()),
         "X-Msh-Device-Model": _ascii(sys.platform),
         "X-Msh-Device-Id": kimi_code_device_id(),

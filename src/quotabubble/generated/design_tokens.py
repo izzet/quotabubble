@@ -3,12 +3,15 @@ TOKENS = {
   "color": {
     "border": "#28ffffff",
     "critical": "#e85c54",
+    "criticalProjected": "#60e85c54",
     "ok": "#5ec584",
+    "okProjected": "#555ec584",
     "surface": "#16161a",
     "text": "#ebebf0",
     "textDim": "#9696a0",
     "track": "#22ffffff",
-    "warning": "#e8b04a"
+    "warning": "#e8b04a",
+    "warningProjected": "#5ae8b04a"
   },
   "size": {
     "barHeight": 6,

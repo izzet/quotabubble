@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=QuotaBubble
+Comment=Turn on the QuotaBubble extension at the first login
+Exec=/usr/lib/quotabubble/enable-extension
+TryExec=/usr/lib/quotabubble/enable-extension
+OnlyShowIn=GNOME;
+NoDisplay=true

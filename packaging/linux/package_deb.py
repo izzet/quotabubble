@@ -10,7 +10,25 @@ from tomllib import loads
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 PACKAGE_NAME = "quotabubble"
 LIBRARY_DIR = Path("usr/lib") / PACKAGE_NAME
+# System libraries the PyInstaller bundle does not include. The xcb ones are needed by
+# Qt's X11 platform plugin, without which the settings app aborts on an X11 session.
+DEPENDS = (
+    "libegl1",
+    "libglib2.0-0",
+    "libgl1",
+    "libxkbcommon0",
+    "libxcb-cursor0",
+    "libxcb-icccm4",
+    "libxcb-image0",
+    "libxcb-keysyms1",
+    "libxcb-render-util0",
+    "libxcb-shape0",
+    "libxcb-util1",
+    "libxcb-xkb1",
+    "libxkbcommon-x11-0",
+)
 EXTENSION_DIR = Path("usr/share/gnome-shell/extensions/quotabubble@izzet.dev")
+AUTOSTART_FILE = Path("etc/xdg/autostart/dev.izzet.QuotaBubble.EnableExtension.desktop")
 
 
 def package_version() -> str:
@@ -18,13 +36,23 @@ def package_version() -> str:
     return data["project"]["version"]
 
 
-def control_file(version: str) -> str:
+def installed_size_kib(root: Path) -> int:
+    """Estimate the installed size the way dpkg-gencontrol does: files rounded up to 1 KiB,
+    plus 1 KiB for every directory and symlink."""
+    return sum(
+        (path.stat().st_size + 1023) // 1024 if path.is_file() and not path.is_symlink() else 1
+        for path in root.rglob("*")
+    )
+
+
+def control_file(version: str, installed_size: int) -> str:
     return f"""Package: {PACKAGE_NAME}
 Version: {version}
 Section: utils
 Priority: optional
 Architecture: amd64
-Depends: libegl1, libglib2.0-0, libgl1, libxkbcommon0
+Installed-Size: {installed_size}
+Depends: {", ".join(DEPENDS)}
 Recommends: gnome-shell
 Maintainer: Izzet Yildirim <izzet@izzet.dev>
 Description: Desktop AI coding quota monitor for GNOME
@@ -82,6 +110,12 @@ def build_package(source: Path, output: Path, version: str) -> None:
         library = root / LIBRARY_DIR
         library.parent.mkdir(parents=True)
         copy_tree(source, library)
+        enable_extension = library / "enable-extension"
+        shutil.copyfile(PROJECT_ROOT / "packaging/linux/enable-extension", enable_extension)
+        enable_extension.chmod(0o755)
+        autostart = root / AUTOSTART_FILE
+        autostart.parent.mkdir(parents=True)
+        shutil.copy2(PROJECT_ROOT / "packaging/linux" / AUTOSTART_FILE.name, autostart)
 
         bin_dir = root / "usr/bin"
         bin_dir.mkdir(parents=True)
@@ -104,9 +138,12 @@ def build_package(source: Path, output: Path, version: str) -> None:
         icon.parent.mkdir(parents=True)
         shutil.copy2(PROJECT_ROOT / "assets/quotabubble.svg", icon)
 
+        installed_size = installed_size_kib(root)
         debian = root / "DEBIAN"
         debian.mkdir()
-        (debian / "control").write_text(control_file(version), encoding="utf-8")
+        (debian / "control").write_text(control_file(version, installed_size), encoding="utf-8")
+        # dpkg only keeps an administrator's changes under /etc for files listed here.
+        (debian / "conffiles").write_text(f"/{AUTOSTART_FILE}\n", encoding="utf-8")
         postinst = debian / "postinst"
         postinst.write_text(postinst_script(), encoding="utf-8")
         postinst.chmod(0o755)

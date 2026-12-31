@@ -26,7 +26,8 @@ __all__ = [
 
 
 class NotificationManager(QObject):
-    notify = Signal(str, str, object)
+    # title, message, tray icon, and the event (its key and expiry, for platforms that use them)
+    notify = Signal(str, str, object, object)
 
     def __init__(
         self, settings: Settings, state_path: Path | None = None, parent: QObject | None = None
@@ -55,4 +56,4 @@ class NotificationManager(QObject):
             if event.urgency == "critical"
             else QSystemTrayIcon.MessageIcon.Information
         )
-        self.notify.emit(event.title, event.message, icon)
+        self.notify.emit(event.title, event.message, icon, event)

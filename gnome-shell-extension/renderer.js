@@ -77,6 +77,37 @@ export class BubbleRenderer {
         this.actor.queue_repaint();
     }
 
+    tooltipAt(x, y) {
+        if (!this._expanded)
+            return null;
+        const left = size.padding;
+        const right = this.actor.width - size.padding;
+        if (x < left || x > right)
+            return null;
+        let cursorY = size.padding;
+        for (const provider of this._view.providers) {
+            cursorY += size.headerRowHeight;
+            for (const metric of provider.expanded_metrics) {
+                if (cursorY <= y && y < cursorY + size.metricRowHeight) {
+                    if (!metric.pace_tooltip)
+                        return null;
+                    return {
+                        text: metric.pace_tooltip,
+                        rect: {
+                            x: left + size.metricLabelWidth,
+                            y: cursorY,
+                            width: size.metricBarWidth,
+                            height: size.metricRowHeight,
+                        },
+                    };
+                }
+                cursorY += size.metricRowHeight;
+            }
+            cursorY += size.providerGap;
+        }
+        return null;
+    }
+
     _resize() {
         const providers = this._view.providers;
         const contentHeight = this._expanded
@@ -136,7 +167,7 @@ export class BubbleRenderer {
                 this._paintMini(cr, metrics[0], firstRight, y, provider.stale);
             if (metrics.length > 1 && Number.isInteger(metrics[1].percent))
                 this._paintMini(cr, metrics[1], secondRight, y, provider.stale);
-            else if (metrics.length > 0 && metrics[0].percent === null)
+            else if (metrics.length > 0 && !Number.isInteger(metrics[0].percent))
                 text(cr, metrics[0].detail ?? metrics[0].label, width - size.padding, baseline, {
                     align: 'right', color: metrics[0].detail != null ? color.text : color.textDim,
                 });
@@ -157,6 +188,12 @@ export class BubbleRenderer {
         roundedRect(cr, barLeft, top + 10, size.miniBarWidth, size.barHeight, 3);
         setColor(cr, color.track);
         cr.fill();
+        const projectedColor = metric.projected_tone ? color[`${metric.projected_tone}Projected`] : null;
+        if (projectedColor && metric.projected_fraction > (metric.bar_fraction ?? 0)) {
+            roundedRect(cr, barLeft, top + 10, size.miniBarWidth * metric.projected_fraction, size.barHeight, 3);
+            setColor(cr, projectedColor);
+            cr.fill();
+        }
         if (metric.bar_fraction > 0) {
             roundedRect(cr, barLeft, top + 10, size.miniBarWidth * metric.bar_fraction, size.barHeight, 3);
             setColor(cr, color[metric.tone]);
@@ -190,7 +227,9 @@ export class BubbleRenderer {
                 color: metric.detail != null ? color.text : color.textDim,
             });
             if (metric.detail != null)
-                text(cr, metric.detail, size.padding + size.metricLabelWidth, baseline, {color: color.textDim});
+                text(cr, metric.detail, size.padding + size.metricLabelWidth, baseline, {color: color.text});
+            if (metric.reset_text)
+                text(cr, metric.reset_text, width - size.padding, baseline, {align: 'right', color: color.textDim});
             return;
         }
         text(cr, metric.label, size.padding, baseline, {color: color.text});
@@ -198,6 +237,12 @@ export class BubbleRenderer {
         roundedRect(cr, barLeft, top + 8, size.metricBarWidth, size.barHeight, 3);
         setColor(cr, color.track);
         cr.fill();
+        const projectedColor = metric.projected_tone ? color[`${metric.projected_tone}Projected`] : null;
+        if (projectedColor && metric.projected_fraction > (metric.bar_fraction ?? 0)) {
+            roundedRect(cr, barLeft, top + 8, size.metricBarWidth * metric.projected_fraction, size.barHeight, 3);
+            setColor(cr, projectedColor);
+            cr.fill();
+        }
         if (metric.bar_fraction > 0) {
             roundedRect(cr, barLeft, top + 8, size.metricBarWidth * metric.bar_fraction, size.barHeight, 3);
             setColor(cr, color[metric.tone]);

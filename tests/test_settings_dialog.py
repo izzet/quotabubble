@@ -102,13 +102,11 @@ def test_dialog_applies_and_saves(qapp: object, tmp_path: Path) -> None:
     dialog.opacity.setValue(25)
     dialog.fade_delay.setValue(1000)
     dialog.refresh.setValue(300)
-    dialog.show_remaining.setChecked(True)
     dialog.accept()
 
     assert settings.idle_opacity == 0.25
     assert settings.fade_delay_ms == 1000
     assert settings.refresh_interval_ms == 300_000
-    assert settings.show_remaining is True
     assert Settings.load(path).refresh_interval_ms == 300_000
 
 
@@ -390,6 +388,9 @@ def test_dialog_notification_settings(qapp: object, tmp_path: Path) -> None:
 
     assert dialog.notify_usage.isChecked() is True
     assert dialog.notify_status.isChecked() is True
+    assert dialog.notify_reset_expiry.isChecked() is True
+    assert dialog.reset_expiry_hours_field.text() == "48, 24, 3"
+    assert dialog.reset_expiry_hours_field.isEnabled() is True
     assert dialog.thresholds_field.text() == "75, 90"
     assert dialog.thresholds_field.isEnabled() is True
 
@@ -398,12 +399,34 @@ def test_dialog_notification_settings(qapp: object, tmp_path: Path) -> None:
     assert dialog.thresholds_field.isEnabled() is False
 
     dialog.notify_status.setChecked(False)
+    dialog.notify_reset_expiry.setChecked(False)
+    assert dialog.reset_expiry_hours_field.isEnabled() is False
     dialog.thresholds_field.setText("80, 95")
     dialog.accept()
 
     assert settings.notify_usage is False
     assert settings.notify_status is False
+    assert settings.notify_reset_expiry is False
     assert settings.thresholds == [80, 95]
+
+
+def test_dialog_reset_expiry_hours(qapp: object, tmp_path: Path) -> None:
+    settings = Settings()
+    dialog = SettingsDialog(settings, path=tmp_path / "settings.json")
+
+    dialog.reset_expiry_hours_field.setText("72, 12")
+    dialog.accept()
+    assert settings.reset_expiry_hours == [72, 12]
+
+    dialog = SettingsDialog(settings, path=tmp_path / "settings.json")
+    dialog.reset_expiry_hours_field.setText("nonsense")
+    dialog.accept()
+    assert settings.reset_expiry_hours == [72, 12]
+
+    dialog = SettingsDialog(settings, path=tmp_path / "settings.json")
+    dialog.reset_expiry_hours_field.setText("")
+    dialog.accept()
+    assert settings.reset_expiry_hours == []
 
 
 def test_dialog_test_notification_button(qapp: object, tmp_path: Path) -> None:
@@ -417,3 +440,11 @@ def test_dialog_test_notification_button(qapp: object, tmp_path: Path) -> None:
 
     assert emitted == [True]
     assert dialog.test_notification_status.text() == "Sent!"
+
+
+def test_dialog_displays_running_version(qapp: object, tmp_path: Path) -> None:
+    from quotabubble import __version__
+
+    settings = Settings()
+    dialog = SettingsDialog(settings, path=tmp_path / "settings.json")
+    assert dialog.version_label.text() == f"QuotaBubble v{__version__}"

@@ -19,8 +19,15 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from quotabubble import __version__
 from quotabubble.app.providers import resolve_api_key
-from quotabubble.app.settings import Settings, format_thresholds, parse_thresholds
+from quotabubble.app.settings import (
+    Settings,
+    format_lead_hours,
+    format_thresholds,
+    parse_lead_hours,
+    parse_thresholds,
+)
 from quotabubble.credentials import (
     delete_secret,
     is_keyring_available,
@@ -95,9 +102,6 @@ class SettingsDialog(QDialog):
         self.refresh.setSuffix(" s")
         self.refresh.setValue(max(60, settings.refresh_interval_ms // 1000))
 
-        self.show_remaining = QCheckBox("Show percentage remaining")
-        self.show_remaining.setChecked(settings.show_remaining)
-
         self.launch_at_login = QCheckBox("Launch at login")
         self.launch_at_login.setChecked(settings.launch_at_login)
         if is_packaged():
@@ -114,7 +118,6 @@ class SettingsDialog(QDialog):
         form.addRow("Idle opacity", self.opacity)
         form.addRow("Fade delay", self.fade_delay)
         form.addRow("Refresh interval", self.refresh)
-        form.addRow("", self.show_remaining)
         form.addRow("", self.launch_at_login)
         form.addRow("", self.history_enabled)
         form.addRow(self._build_notifications())
@@ -127,7 +130,14 @@ class SettingsDialog(QDialog):
         )
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
-        form.addRow(buttons)
+
+        footer = QHBoxLayout()
+        self.version_label = QLabel(f"QuotaBubble v{__version__}")
+        self.version_label.setStyleSheet("color: #9a9aa5; font-size: 11px;")
+        footer.addWidget(self.version_label, alignment=Qt.AlignmentFlag.AlignVCenter)
+        footer.addStretch()
+        footer.addWidget(buttons)
+        form.addRow(footer)
 
     def _build_notifications(self) -> QGroupBox:
         group = QGroupBox("Notifications")
@@ -151,6 +161,21 @@ class SettingsDialog(QDialog):
         self.notify_status = QCheckBox("Depletion and recovery alerts")
         self.notify_status.setChecked(self._settings.notify_status)
         box.addWidget(self.notify_status)
+
+        self.notify_reset_expiry = QCheckBox("Reset expiry reminders")
+        self.notify_reset_expiry.setChecked(self._settings.notify_reset_expiry)
+        box.addWidget(self.notify_reset_expiry)
+
+        expiry_row = QHBoxLayout()
+        expiry_label = QLabel("Remind before expiry (hours):")
+        self.reset_expiry_hours_field = QLineEdit()
+        self.reset_expiry_hours_field.setPlaceholderText("e.g. 48, 24, 3")
+        self.reset_expiry_hours_field.setText(format_lead_hours(self._settings.reset_expiry_hours))
+        self.reset_expiry_hours_field.setEnabled(self._settings.notify_reset_expiry)
+        self.notify_reset_expiry.toggled.connect(self.reset_expiry_hours_field.setEnabled)
+        expiry_row.addWidget(expiry_label)
+        expiry_row.addWidget(self.reset_expiry_hours_field)
+        box.addLayout(expiry_row)
 
         test_row = QHBoxLayout()
         self.test_notification_btn = QPushButton("Test notification")
@@ -295,11 +320,19 @@ class SettingsDialog(QDialog):
         self._settings.idle_opacity = self.opacity.value() / 100
         self._settings.fade_delay_ms = self.fade_delay.value()
         self._settings.refresh_interval_ms = self.refresh.value() * 1000
-        self._settings.show_remaining = self.show_remaining.isChecked()
         self._settings.launch_at_login = self.launch_at_login.isChecked()
         self._settings.history_enabled = self.history_enabled.isChecked()
         self._settings.notify_usage = self.notify_usage.isChecked()
         self._settings.notify_status = self.notify_status.isChecked()
+        self._settings.notify_reset_expiry = self.notify_reset_expiry.isChecked()
+        expiry_hours_text = self.reset_expiry_hours_field.text().strip()
+        if expiry_hours_text:
+            try:
+                self._settings.reset_expiry_hours = parse_lead_hours(expiry_hours_text)
+            except ValueError:
+                pass
+        else:
+            self._settings.reset_expiry_hours = []
         thresh_text = self.thresholds_field.text().strip()
         if thresh_text:
             try:

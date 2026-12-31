@@ -33,8 +33,9 @@ def test_extension_has_its_required_entrypoint() -> None:
     assert "GLib.timeout_add" in source
     assert "fade_delay_ms" in source
     assert "fade_duration_ms" in source
-    assert "NotificationRaised" in source
-    assert "Main.notify" in source
+    # The service sends notifications itself; handling the signal too would show each twice.
+    assert "NotificationRaised" not in source
+    assert "Main.notify" not in source
     assert "_dbusSignalId" in source
     assert "this._actor.opacity = Math.round(opacity * 255)" in source
     assert "'g-signal'" in source
@@ -46,6 +47,32 @@ def test_extension_has_its_required_entrypoint() -> None:
     assert "_restorePosition" in source
     assert "_savePosition" in source
     assert "_userMoved" in source
+    assert "quotabubble-tooltip" in source
+    assert "'motion-event'" in source
+    assert "tooltipAt(" in source
+    assert "_hideTooltip" in source
+
+
+def test_extension_starts_the_service_when_it_is_not_running() -> None:
+    source = (EXTENSION_DIR / "extension.js").read_text(encoding="utf-8")
+
+    assert "Gio.BusNameWatcherFlags.AUTO_START" in source
+    assert "'StartServiceByName'" in source
+    assert "_scheduleServiceRestart" in source
+
+
+def test_extension_places_a_new_bubble_inside_the_work_area() -> None:
+    source = (EXTENSION_DIR / "extension.js").read_text(encoding="utf-8")
+
+    assert "getWorkAreaForMonitor" in source
+    assert "'workareas-changed'" in source
+
+
+def test_extension_grabs_the_pointer_while_dragging() -> None:
+    source = (EXTENSION_DIR / "extension.js").read_text(encoding="utf-8")
+
+    assert "global.stage.grab(this._actor)" in source
+    assert "this._pointerGrab?.dismiss()" in source
 
 
 def test_extension_renderer_uses_the_presentation_contract() -> None:
@@ -63,6 +90,11 @@ def test_extension_renderer_uses_the_presentation_contract() -> None:
     assert "size.nameGap" in source
     assert "this._compactWidth(providers)" in source
     assert "Math.max(size.expandedWidth, compactWidth)" in source
+    assert "projected_fraction" in source
+    assert "projected_tone" in source
+    assert "tooltipAt(x, y)" in source
+    # The extension's own fallback view has no percent at all, so null is not enough.
+    assert "percent === null" not in source
 
 
 def test_package_activates_the_extension_service_on_the_session_bus() -> None:
