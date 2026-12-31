@@ -6,11 +6,14 @@ import sys
 import keyring
 
 if sys.platform == "linux":
-    from quotabubble.credentials.os.linux import secret_service_needs_setup
+    from quotabubble.credentials.os.linux import secret_may_exist, secret_service_needs_setup
 else:
 
     def secret_service_needs_setup() -> bool:
         return False
+
+    def secret_may_exist(service: str, username: str) -> bool:
+        return True
 
 logger = logging.getLogger(__name__)
 
@@ -20,7 +23,7 @@ _PROBE_KEY = "__quotabubble_probe__"
 
 def get_secret(provider_id: str) -> str | None:
     try:
-        if secret_service_needs_setup():
+        if not secret_may_exist(SERVICE_NAME, provider_id):
             return None
         return keyring.get_password(SERVICE_NAME, provider_id)
     except Exception:
@@ -41,7 +44,7 @@ def set_secret(provider_id: str, value: str) -> bool:
 
 def delete_secret(provider_id: str) -> None:
     try:
-        if secret_service_needs_setup():
+        if not secret_may_exist(SERVICE_NAME, provider_id):
             return
         keyring.delete_password(SERVICE_NAME, provider_id)
     except Exception:
@@ -52,7 +55,9 @@ def is_keyring_available() -> bool:
     try:
         if secret_service_needs_setup():
             return False
-        keyring.get_password(SERVICE_NAME, _PROBE_KEY)
+        # A locked keyring is available: it is unlocked once there is a key to save.
+        if secret_may_exist(SERVICE_NAME, _PROBE_KEY):
+            keyring.get_password(SERVICE_NAME, _PROBE_KEY)
     except Exception:
         return False
     return True

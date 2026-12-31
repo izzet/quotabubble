@@ -38,6 +38,7 @@ def fake_keyring(monkeypatch: pytest.MonkeyPatch) -> _FakeKeyring:
     fake = _FakeKeyring()
     monkeypatch.setattr(secrets, "keyring", fake)
     monkeypatch.setattr(secrets, "secret_service_needs_setup", lambda: False)
+    monkeypatch.setattr(secrets, "secret_may_exist", lambda *_args: True)
     return fake
 
 
@@ -45,6 +46,7 @@ def fake_keyring(monkeypatch: pytest.MonkeyPatch) -> _FakeKeyring:
 def unavailable_keyring(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(secrets, "keyring", _UnavailableKeyring())
     monkeypatch.setattr(secrets, "secret_service_needs_setup", lambda: False)
+    monkeypatch.setattr(secrets, "secret_may_exist", lambda *_args: True)
 
 
 def test_set_and_get_secret_roundtrip(fake_keyring: _FakeKeyring) -> None:
@@ -96,6 +98,7 @@ def test_missing_default_collection_skips_all_keyring_operations(
     fake_keyring: _FakeKeyring, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(secrets, "secret_service_needs_setup", lambda: True)
+    monkeypatch.setattr(secrets, "secret_may_exist", lambda *_args: False)
 
     assert secrets.get_secret("deepseek") is None
     assert secrets.set_secret("deepseek", "abc123") is False
@@ -108,9 +111,22 @@ def test_keyring_is_rechecked_after_setup(
     fake_keyring: _FakeKeyring, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     missing = [True]
-    monkeypatch.setattr(secrets, "secret_service_needs_setup", lambda: missing[0])
+    monkeypatch.setattr(secrets, "secret_may_exist", lambda *_args: not missing[0])
     fake_keyring.set_password(secrets.SERVICE_NAME, "deepseek", "stored")
 
     assert secrets.get_secret("deepseek") is None
     missing[0] = False
     assert secrets.get_secret("deepseek") == "stored"
+
+
+def test_a_locked_keyring_without_our_keys_is_never_unlocked(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Any keyring operation raises here, as if it had asked the user for a password.
+    monkeypatch.setattr(secrets, "keyring", _UnavailableKeyring())
+    monkeypatch.setattr(secrets, "secret_service_needs_setup", lambda: False)
+    monkeypatch.setattr(secrets, "secret_may_exist", lambda *_args: False)
+
+    assert secrets.get_secret("deepseek") is None
+    secrets.delete_secret("deepseek")
+    assert secrets.is_keyring_available() is True

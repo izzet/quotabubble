@@ -110,8 +110,9 @@ bubble's position may not work as expected. Qt documents this
 [Wayland limitation](https://doc.qt.io/qt-6.8/application-windows.html#wayland-peculiarities).
 Some distributions may also need system libraries for
 [Qt's X11 platform plugin](https://doc.qt.io/qt-6/linux-requirements.html).
-API-key storage uses the desktop Secret Service when available. On a fresh profile, create or
-unlock the default keyring if prompted, because an unanswered setup prompt can hold up startup.
+API-key storage uses the desktop Secret Service when available. If no default keyring has been set up
+yet, API keys are saved unencrypted in the settings file instead, and Settings says so. A locked
+keyring is only unlocked when QuotaBubble has something stored in it.
 
 For the Ubuntu GNOME extension, download `QuotaBubble-linux-amd64.deb` from the matching
 [GitHub Release](https://github.com/izzet/quotabubble/releases), then install it:

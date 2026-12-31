@@ -851,6 +851,7 @@ dependencies = [
     { name = "pydantic" },
     { name = "pyobjc-framework-security", marker = "sys_platform == 'darwin'" },
     { name = "pyside6" },
+    { name = "secretstorage", marker = "sys_platform == 'linux'" },
     { name = "windows-toasts", marker = "sys_platform == 'win32'" },
 ]
 
@@ -872,6 +873,7 @@ requires-dist = [
     { name = "pydantic", specifier = ">=2.0" },
     { name = "pyobjc-framework-security", marker = "sys_platform == 'darwin'", specifier = ">=12.0" },
     { name = "pyside6", specifier = ">=6.7,<6.10" },
+    { name = "secretstorage", marker = "sys_platform == 'linux'", specifier = ">=3.3" },
     { name = "windows-toasts", marker = "sys_platform == 'win32'", specifier = ">=1.0" },
 ]
 
