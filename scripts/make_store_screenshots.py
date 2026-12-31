@@ -16,16 +16,20 @@ from pathlib import Path
 from media_common import (
     ACCENT,
     BUILD,
+    FIVE_HOUR,
     TEXT,
     TEXT_SOFT,
+    WEEK,
     app_state,
+    lineup_state,
     paint_cursor,
     paint_glow,
+    paint_shadow,
     render_tooltip,
     render_widget,
     save,
     smooth,
-    window,
+    tool,
 )
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QFont, QGuiApplication, QImage, QPainter, QPen
@@ -34,7 +38,7 @@ from PySide6.QtWidgets import QApplication, QGroupBox
 from quotabubble.app.notification_policy import NotificationEvent, NotificationPolicy
 from quotabubble.app.settings import Settings
 from quotabubble.app.state import AppState
-from quotabubble.providers.base import AvailableResets, Credits, UsageSnapshot
+from quotabubble.providers.base import AvailableResets, UsageSnapshot
 from quotabubble.ui.bubble import BubbleWindow
 from quotabubble.ui.icon import _pixmap
 from quotabubble.ui.panel import PADDING, expanded_metric_tooltip_at
@@ -73,54 +77,11 @@ SHOTS = {
     ),
 }
 
-_FIVE_HOUR = ("session", "5h", "5h")
-_WEEK = ("weekly", "Weekly", "wk")
-
-
-def _tool(now: datetime, provider: str, name: str, plan: str, *rows, **extra) -> UsageSnapshot:
-    """A provider with one window per (kind, percent used, hours until reset)."""
-    windows = [
-        window(now, *kind, used, timedelta(hours=hours, seconds=30)) for kind, used, hours in rows
-    ]
-    return UsageSnapshot(provider=provider, display_name=name, plan=plan, windows=windows, **extra)
-
-
-def lineup_state(now: datetime) -> AppState:
-    """Shown both compact and expanded, so the first two images agree."""
-    premium, chat = ("premium", "Premium", "pre"), ("chat", "Chat", "ch")
-    auto, api = ("auto", "Auto", "auto"), ("api", "API", "api")
-    return app_state(
-        _tool(
-            now,
-            "claude",
-            "Claude",
-            "Max",
-            (_FIVE_HOUR, 22, 2.7),
-            (_WEEK, 31, 101),
-            credits=Credits(display="$13.59 / $50.00"),
-        ),
-        _tool(
-            now,
-            "codex",
-            "Codex",
-            "Plus",
-            (_FIVE_HOUR, 38, 1.8),
-            (_WEEK, 44, 70),
-            resets=AvailableResets(count=3, earliest_expiry=now + timedelta(days=5, hours=15)),
-        ),
-        _tool(now, "antigravity", "Antigravity", "Pro", (_FIVE_HOUR, 18, 2.1), (_WEEK, 57, 40)),
-        _tool(now, "copilot", "Copilot", "Individual", (premium, 61, 330), (chat, 12, 330)),
-        _tool(now, "cursor", "Cursor", "Pro", (auto, 24, 190), (api, 52, 190)),
-        UsageSnapshot(
-            provider="deepseek", display_name="DeepSeek", credits=Credits(display="$12.40")
-        ),
-    )
-
 
 def pace_state(now: datetime) -> AppState:
     return app_state(
-        _tool(now, "claude", "Claude", "Max", (_FIVE_HOUR, 12, 2), (_WEEK, 34, 52)),
-        _tool(now, "codex", "Codex", "Plus", (_FIVE_HOUR, 67, 3), (_WEEK, 15, 84)),
+        tool(now, "claude", "Claude", "Max", (FIVE_HOUR, 12, 2), (WEEK, 34, 52)),
+        tool(now, "codex", "Codex", "Plus", (FIVE_HOUR, 67, 3), (WEEK, 15, 84)),
     )
 
 
@@ -194,7 +155,7 @@ def reset_reminder(now: datetime) -> NotificationEvent:
 def _draw_toast(painter: QPainter, event: NotificationEvent, target: QRectF) -> None:
     """A drawing of a Windows 11 notification: Windows draws the real one, not the app."""
     painter.save()
-    _shadow(painter, target, 24)
+    paint_shadow(painter, target, 24)
     painter.translate(target.topLeft())
     painter.scale(target.width() / TOAST_WIDTH, target.width() / TOAST_WIDTH)
     painter.setPen(QPen(QColor("#4a4a52"), 1))
@@ -265,14 +226,6 @@ def _label(painter: QPainter, title: str, subtitle: str) -> None:
     )
 
 
-def _shadow(painter: QPainter, rect: QRectF, radius: float) -> None:
-    painter.setPen(Qt.PenStyle.NoPen)
-    for spread in range(40, 0, -1):
-        painter.setBrush(QColor(0, 0, 0, 3))
-        grown = rect.adjusted(-spread, -spread + 18, spread, spread + 18)
-        painter.drawRoundedRect(grown, radius + spread, radius + spread)
-
-
 def _compose(
     content: QImage, title: str, subtitle: str, *, plain: bool, bleed: bool, shadow: bool
 ) -> QImage:
@@ -291,7 +244,7 @@ def _compose(
     top = BLEED_TOP if bleed else area.center().y() - height / 2
     target = QRectF(area.center().x() - width / 2, top, width, height)
     if shadow:
-        _shadow(painter, target, 40)
+        paint_shadow(painter, target, 40)
     painter.drawImage(target, content)
     if not plain:
         _label(painter, title, subtitle)

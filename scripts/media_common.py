@@ -8,7 +8,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from PySide6.QtCore import QPoint, QPointF, QRect, Qt
+from PySide6.QtCore import QPoint, QPointF, QRect, QRectF, Qt
 from PySide6.QtGui import (
     QColor,
     QFontMetrics,
@@ -40,6 +40,8 @@ TEXT_DIM = QColor("#9a9aa5")
 ACCENT = QColor("#5ec584")
 
 _MONTH_SECONDS = 30 * 86_400
+FIVE_HOUR = ("session", "5h", "5h")
+WEEK = ("weekly", "Weekly", "wk")
 
 
 def window(
@@ -129,6 +131,50 @@ def showcase_state(now: datetime) -> AppState:
     )
 
 
+FIVE_HOUR = ("session", "5h", "5h")
+WEEK = ("weekly", "Weekly", "wk")
+
+
+def tool(now: datetime, provider: str, name: str, plan: str, *rows, **extra) -> UsageSnapshot:
+    """A provider with one window per (kind, percent used, hours until reset)."""
+    windows = [
+        window(now, *kind, used, timedelta(hours=hours, seconds=30)) for kind, used, hours in rows
+    ]
+    return UsageSnapshot(provider=provider, display_name=name, plan=plan, windows=windows, **extra)
+
+
+def lineup_state(now: datetime) -> AppState:
+    """The full set of tools, shared by the social cards and Store images."""
+    premium, chat = ("premium", "Premium", "pre"), ("chat", "Chat", "ch")
+    auto, api = ("auto", "Auto", "auto"), ("api", "API", "api")
+    return app_state(
+        tool(
+            now,
+            "claude",
+            "Claude",
+            "Max",
+            (FIVE_HOUR, 22, 2.7),
+            (WEEK, 31, 101),
+            credits=Credits(display="$13.59 / $50.00"),
+        ),
+        tool(
+            now,
+            "codex",
+            "Codex",
+            "Plus",
+            (FIVE_HOUR, 38, 1.8),
+            (WEEK, 44, 70),
+            resets=AvailableResets(count=3, earliest_expiry=now + timedelta(days=5, hours=15)),
+        ),
+        tool(now, "antigravity", "Antigravity", "Pro", (FIVE_HOUR, 18, 2.1), (WEEK, 57, 40)),
+        tool(now, "copilot", "Copilot", "Individual", (premium, 61, 330), (chat, 12, 330)),
+        tool(now, "cursor", "Cursor", "Pro", (auto, 24, 190), (api, 52, 190)),
+        UsageSnapshot(
+            provider="deepseek", display_name="DeepSeek", credits=Credits(display="$12.40")
+        ),
+    )
+
+
 def render_widget(widget: QWidget, scale: float = 1.0) -> QImage:
     """Render a widget on a transparent image, `scale` device pixels per logical pixel."""
     image = QImage(widget.size() * scale, QImage.Format.Format_ARGB32_Premultiplied)
@@ -169,6 +215,14 @@ def paint_glow(
     glow.setColorAt(0.0, QColor(94, 197, 132, alpha))
     glow.setColorAt(1.0, QColor(94, 197, 132, 0))
     painter.fillRect(QRect(0, 0, width, height), glow)
+
+
+def paint_shadow(painter: QPainter, rect: QRectF, radius: float) -> None:
+    painter.setPen(Qt.PenStyle.NoPen)
+    for spread in range(40, 0, -1):
+        painter.setBrush(QColor(0, 0, 0, 3))
+        grown = rect.adjusted(-spread, -spread + 18, spread, spread + 18)
+        painter.drawRoundedRect(grown, radius + spread, radius + spread)
 
 
 def save(image: QImage, path: Path) -> None:

@@ -6,14 +6,15 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from media_common import (
-    BACKGROUND,
+    BUILD,
     ROOT,
     TEXT,
-    TEXT_DIM,
+    TEXT_SOFT,
+    lineup_state,
     paint_glow,
+    paint_shadow,
     render_widget,
     save,
-    showcase_state,
     smooth,
 )
 from PySide6.QtCore import QPointF, QRectF, Qt
@@ -24,77 +25,99 @@ from quotabubble.app.settings import Settings
 from quotabubble.ui.bubble import BubbleWindow
 from quotabubble.ui.icon import _pixmap
 
-TAGLINE = "Your AI usage limits, always in sight."
-URL = "izzet.github.io/quotabubble"
+TAGLINE = "Your AI usage limits,\nalways in sight."
+# The link preview is laid out at this size and scaled for other sizes of the same shape.
+WIDTH, HEIGHT = 1200, 630
 
 
-def _expanded_bubble(height: float) -> QImage:
-    window = BubbleWindow(showcase_state(datetime.now(tz=UTC)), Settings(position=(0, 0)))
-    window._toggle_expanded()
-    window._apply_size()
-    image = render_widget(window, height / window.height())
+def _bubble() -> QImage:
+    """The compact bubble with every tool, large enough to stay readable in a small preview."""
+    window = BubbleWindow(lineup_state(datetime.now(tz=UTC)), Settings(position=(0, 0)))
+    image = render_widget(window, 4)
     image.setDevicePixelRatio(1)  # draw it at its full pixel size on the card
     return image
 
 
 def _card(width: int, height: int) -> tuple[QImage, QPainter]:
     image = QImage(width, height, QImage.Format.Format_ARGB32)
-    image.fill(BACKGROUND)
+    image.fill(QColor("#131317"))
     painter = QPainter(image)
     smooth(painter)
-    paint_glow(painter, width, height, QPointF(width * 0.18, -40), width * 0.9, 80)
+    paint_glow(painter, width, height, QPointF(width * 0.7, height * 0.25), width * 0.7, 56)
     return image, painter
 
 
-def _title(painter: QPainter, left: int, top: int) -> None:
-    """Icon, name and tagline, with `top` at the top of the icon."""
-    painter.drawPixmap(left, top, _pixmap(96))
-    painter.setPen(TEXT)
-    heading = QFont("Segoe UI", 54)
-    heading.setBold(True)
-    painter.setFont(heading)
-    painter.drawText(left + 120, top + 64, "QuotaBubble")
-    painter.setPen(TEXT_DIM)
-    painter.setFont(QFont("Segoe UI", 24))
-    painter.drawText(left + 124, top + 110, TAGLINE)
+def _text(
+    painter: QPainter,
+    rect: QRectF,
+    value: str,
+    size: int,
+    color: QColor,
+    *,
+    bold: bool = False,
+    align: Qt.AlignmentFlag = Qt.AlignmentFlag.AlignLeft,
+) -> None:
+    font = QFont("Segoe UI")
+    font.setPixelSize(size)
+    font.setWeight(QFont.Weight.DemiBold if bold else QFont.Weight.Normal)
+    painter.setFont(font)
+    painter.setPen(color)
+    painter.drawText(rect, align | Qt.AlignmentFlag.AlignTop, value)
 
 
-def _url(painter: QPainter, left: int, baseline: int) -> None:
-    painter.setPen(QColor("#6f6f79"))
-    painter.setFont(QFont("Segoe UI", 18))
-    painter.drawText(left, baseline, URL)
+def _icon(painter: QPainter, x: float, y: float, side: float) -> None:
+    painter.drawPixmap(QRectF(x, y, side, side), _pixmap(256), QRectF(0, 0, 256, 256))
+    # The icon's tile is as dark as the card, so outline it.
+    painter.setBrush(Qt.BrushStyle.NoBrush)
+    painter.setPen(QColor("#4a4a54"))
+    inset = side * 0.03
+    rect = QRectF(x + inset, y + inset, side - 2 * inset, side - 2 * inset)
+    painter.drawRoundedRect(rect, side * 0.22, side * 0.22)
 
 
-def landscape(width: int, height: int) -> QImage:
+def _place(painter: QPainter, bubble: QImage, x: float, y: float, width: float) -> None:
+    target = QRectF(x, y, width, bubble.height() * width / bubble.width())
+    paint_shadow(painter, target, 26)
+    painter.drawImage(target, bubble)
+
+
+def landscape(width: int = WIDTH, height: int = HEIGHT) -> QImage:
+    """Name and tagline on the left, every tool on the right."""
     image, painter = _card(width, height)
-    _title(painter, 80, 88)
-    shot = _expanded_bubble(height * 0.5)
-    size = shot.deviceIndependentSize()
-    painter.drawImage(QPointF(width - size.width() - 80, (height - size.height()) / 2), shot)
-    _url(painter, 82, height - 60)
+    scale = height / HEIGHT
+    painter.translate((width - WIDTH * scale) / 2, 0)
+    painter.scale(scale, scale)
+    _icon(painter, 64, 148, 88)
+    _text(painter, QRectF(60, 258, 500, 90), "QuotaBubble", 66, TEXT, bold=True)
+    _text(painter, QRectF(64, 358, 440, 140), TAGLINE, 34, TEXT_SOFT)
+    bubble, bubble_width = _bubble(), 620
+    top = (HEIGHT - bubble.height() * bubble_width / bubble.width()) / 2
+    _place(painter, bubble, WIDTH - 56 - bubble_width, top, bubble_width)
     painter.end()
     return image
 
 
 def square(side: int = 1080) -> QImage:
+    """The same pieces stacked and centred."""
     image, painter = _card(side, side)
-    _title(painter, (side - 720) // 2, 80)
-    shot = _expanded_bubble(side * 0.64)
-    size = shot.deviceIndependentSize()
-    painter.drawImage(QPointF((side - size.width()) / 2, 240), shot)
-    painter.setPen(QColor("#6f6f79"))
-    painter.setFont(QFont("Segoe UI", 18))
-    painter.drawText(QRectF(0, side - 90, side, 40), Qt.AlignmentFlag.AlignCenter, URL)
+    painter.scale(side / 1080, side / 1080)
+    centre = Qt.AlignmentFlag.AlignHCenter
+    _icon(painter, 248, 110, 84)
+    _text(painter, QRectF(354, 102, 560, 100), "QuotaBubble", 72, TEXT, bold=True)
+    tagline = TAGLINE.replace("\n", " ")
+    _text(painter, QRectF(0, 228, 1080, 60), tagline, 40, TEXT_SOFT, align=centre)
+    _place(painter, _bubble(), 60, 340, 960)
     painter.end()
     return image
 
 
 def build(root: Path = ROOT) -> None:
-    og = landscape(1200, 630)
+    og = landscape()
     save(og, root / "assets" / "og.png")
     save(og, root / "website" / "public" / "og.png")
-    save(square(), root / "build" / "social" / "square.png")
-    save(landscape(1280, 640), root / "build" / "social" / "github-preview.png")
+    social = root / BUILD.relative_to(ROOT) / "social"
+    save(square(), social / "square.png")
+    save(landscape(1280, 640), social / "github-preview.png")
 
 
 if __name__ == "__main__":
