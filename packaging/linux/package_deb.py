@@ -35,12 +35,22 @@ def package_version() -> str:
     return data["project"]["version"]
 
 
-def control_file(version: str) -> str:
+def installed_size_kib(root: Path) -> int:
+    """Estimate the installed size the way dpkg-gencontrol does: files rounded up to 1 KiB,
+    plus 1 KiB for every directory and symlink."""
+    return sum(
+        (path.stat().st_size + 1023) // 1024 if path.is_file() and not path.is_symlink() else 1
+        for path in root.rglob("*")
+    )
+
+
+def control_file(version: str, installed_size: int) -> str:
     return f"""Package: {PACKAGE_NAME}
 Version: {version}
 Section: utils
 Priority: optional
 Architecture: amd64
+Installed-Size: {installed_size}
 Depends: {", ".join(DEPENDS)}
 Recommends: gnome-shell
 Maintainer: Izzet Yildirim <izzet@izzet.dev>
@@ -121,9 +131,10 @@ def build_package(source: Path, output: Path, version: str) -> None:
         icon.parent.mkdir(parents=True)
         shutil.copy2(PROJECT_ROOT / "assets/quotabubble.svg", icon)
 
+        installed_size = installed_size_kib(root)
         debian = root / "DEBIAN"
         debian.mkdir()
-        (debian / "control").write_text(control_file(version), encoding="utf-8")
+        (debian / "control").write_text(control_file(version, installed_size), encoding="utf-8")
         postinst = debian / "postinst"
         postinst.write_text(postinst_script(), encoding="utf-8")
         postinst.chmod(0o755)
