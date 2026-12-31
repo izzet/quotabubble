@@ -53,6 +53,14 @@ def test_extension_has_its_required_entrypoint() -> None:
     assert "_hideTooltip" in source
 
 
+def test_extension_starts_the_service_when_it_is_not_running() -> None:
+    source = (EXTENSION_DIR / "extension.js").read_text(encoding="utf-8")
+
+    assert "Gio.BusNameWatcherFlags.AUTO_START" in source
+    assert "'StartServiceByName'" in source
+    assert "_scheduleServiceRestart" in source
+
+
 def test_extension_renderer_uses_the_presentation_contract() -> None:
     source = (EXTENSION_DIR / "renderer.js").read_text(encoding="utf-8")
 

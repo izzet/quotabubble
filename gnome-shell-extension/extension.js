@@ -13,6 +13,7 @@ const OBJECT_PATH = '/dev/izzet/quotabubble';
 const INTERFACE_NAME = 'dev.izzet.quotabubble.Service1';
 const DRAG_THRESHOLD = 4;
 const TOOLTIP_DELAY_MS = 500;
+const SERVICE_RESTART_DELAY_S = 30;
 const DEFAULT_APPEARANCE = {
     idle_opacity: 0.25,
     hover_opacity: 1,
@@ -58,7 +59,7 @@ export default class QuotaBubbleExtension extends Extension {
         this._nameWatchId = Gio.bus_watch_name(
             Gio.BusType.SESSION,
             BUS_NAME,
-            Gio.BusNameWatcherFlags.NONE,
+            Gio.BusNameWatcherFlags.AUTO_START,
             () => this._connectService(),
             () => this._serviceVanished(),
         );
@@ -69,6 +70,7 @@ export default class QuotaBubbleExtension extends Extension {
         this._userMoved = false;
         this._endPointerAction();
         this._cancelFade();
+        this._cancelServiceRestart();
         this._hideTooltip();
         if (this._nameWatchId)
             Gio.bus_unwatch_name(this._nameWatchId);
@@ -87,6 +89,7 @@ export default class QuotaBubbleExtension extends Extension {
     }
 
     async _connectService() {
+        this._cancelServiceRestart();
         this._disconnectService();
         try {
             const proxy = await this._createProxy();
@@ -127,8 +130,53 @@ export default class QuotaBubbleExtension extends Extension {
 
     _serviceVanished() {
         this._disconnectService();
-        if (this._enabled)
-            this._renderFallback('Service unavailable');
+        if (!this._enabled)
+            return;
+        this._renderFallback('Service unavailable');
+        this._scheduleServiceRestart();
+    }
+
+    // The name watch only starts the service once, so a service that exits later has
+    // to be started again here. The delay keeps a crashing service from looping.
+    _scheduleServiceRestart() {
+        this._cancelServiceRestart();
+        this._restartTimeoutId = GLib.timeout_add_seconds(
+            GLib.PRIORITY_DEFAULT,
+            SERVICE_RESTART_DELAY_S,
+            () => {
+                this._restartTimeoutId = null;
+                this._startService();
+                return GLib.SOURCE_REMOVE;
+            },
+        );
+    }
+
+    _cancelServiceRestart() {
+        if (this._restartTimeoutId) {
+            GLib.Source.remove(this._restartTimeoutId);
+            this._restartTimeoutId = null;
+        }
+    }
+
+    _startService() {
+        Gio.DBus.session.call(
+            'org.freedesktop.DBus',
+            '/org/freedesktop/DBus',
+            'org.freedesktop.DBus',
+            'StartServiceByName',
+            new GLib.Variant('(su)', [BUS_NAME, 0]),
+            null,
+            Gio.DBusCallFlags.NONE,
+            -1,
+            null,
+            (connection, result) => {
+                try {
+                    connection.call_finish(result);
+                } catch (error) {
+                    console.error(`QuotaBubble could not start its service: ${error.message}`);
+                }
+            },
+        );
     }
 
     _createProxy() {
@@ -308,7 +356,11 @@ export default class QuotaBubbleExtension extends Extension {
     }
 
     _requestRefresh() {
-        this._proxy?.call(
+        if (!this._proxy) {
+            this._startService();
+            return;
+        }
+        this._proxy.call(
             'Refresh',
             null,
             Gio.DBusCallFlags.NONE,
