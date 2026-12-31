@@ -28,6 +28,7 @@ DEPENDS = (
     "libxkbcommon-x11-0",
 )
 EXTENSION_DIR = Path("usr/share/gnome-shell/extensions/quotabubble@izzet.dev")
+AUTOSTART_FILE = Path("etc/xdg/autostart/dev.izzet.QuotaBubble.EnableExtension.desktop")
 
 
 def package_version() -> str:
@@ -109,6 +110,12 @@ def build_package(source: Path, output: Path, version: str) -> None:
         library = root / LIBRARY_DIR
         library.parent.mkdir(parents=True)
         copy_tree(source, library)
+        enable_extension = library / "enable-extension"
+        shutil.copyfile(PROJECT_ROOT / "packaging/linux/enable-extension", enable_extension)
+        enable_extension.chmod(0o755)
+        autostart = root / AUTOSTART_FILE
+        autostart.parent.mkdir(parents=True)
+        shutil.copy2(PROJECT_ROOT / "packaging/linux" / AUTOSTART_FILE.name, autostart)
 
         bin_dir = root / "usr/bin"
         bin_dir.mkdir(parents=True)
@@ -135,6 +142,8 @@ def build_package(source: Path, output: Path, version: str) -> None:
         debian = root / "DEBIAN"
         debian.mkdir()
         (debian / "control").write_text(control_file(version, installed_size), encoding="utf-8")
+        # dpkg only keeps an administrator's changes under /etc for files listed here.
+        (debian / "conffiles").write_text(f"/{AUTOSTART_FILE}\n", encoding="utf-8")
         postinst = debian / "postinst"
         postinst.write_text(postinst_script(), encoding="utf-8")
         postinst.chmod(0o755)
