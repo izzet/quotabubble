@@ -120,13 +120,9 @@ For the Ubuntu GNOME extension, download `QuotaBubble-linux-amd64.deb` from the 
 sudo apt install ./QuotaBubble-linux-amd64.deb
 ```
 
-Log out and back in so that GNOME finds the extension, then enable it:
+Then log out and back in. The bubble appears next to the dock, faint until you hover over it. The package turns the extension on at your first login only, so if you turn it off in the Extensions app or with `gnome-extensions disable quotabubble@izzet.dev`, it stays off.
 
-```bash
-gnome-extensions enable quotabubble@izzet.dev
-```
-
-The bubble appears next to the dock, faint until you hover over it. The extension starts its background service by itself, also at login. Right-click the bubble and choose **Settings…** to configure providers and notifications.
+The extension starts its background service by itself, also at login. Right-click the bubble and choose **Settings…** to configure providers and notifications.
 
 To update, download the new `.deb`, install it the same way, then log out and back in.
 
