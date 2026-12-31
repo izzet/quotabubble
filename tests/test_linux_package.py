@@ -36,7 +36,7 @@ def test_debian_package_contains_the_native_gnome_installation(tmp_path: Path) -
     module.build_package(source, package, "0.0.0-test")
 
     fields = subprocess.run(
-        ["dpkg-deb", "--field", str(package), "Package", "Version", "Architecture", "Recommends"],
+        ["dpkg-deb", "--field", str(package)],
         check=True,
         capture_output=True,
         text=True,
@@ -58,6 +58,10 @@ def test_debian_package_contains_the_native_gnome_installation(tmp_path: Path) -
     assert "Version: 0.0.0-test" in fields
     assert "Architecture: amd64" in fields
     assert "Recommends: gnome-shell" in fields
+    depends = next(line for line in fields.splitlines() if line.startswith("Depends: "))
+    # Qt's X11 platform plugin does not load without these.
+    assert "libxcb-cursor0" in depends
+    assert "libxkbcommon-x11-0" in depends
     assert "usr/lib/quotabubble/quotabubble-service" in contents
     assert "usr/lib/quotabubble/quotabubble-settings" in contents
     assert "usr/share/dbus-1/services/dev.izzet.quotabubble.service" in contents
