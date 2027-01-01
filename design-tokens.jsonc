@@ -36,7 +36,7 @@
   "size": {
     // Card geometry
     "compactWidth": {"$type": "number", "$value": 260}, // Minimum compact width; widens for long names
-    "expandedWidth": {"$type": "number", "$value": 300}, // Expanded detail panel width
+    "expandedWidth": {"$type": "number", "$value": 300}, // Minimum expanded width; widens if compact view is wider
     "radius": {"$type": "number", "$value": 14}, // Outer card corner radius
     "padding": {"$type": "number", "$value": 12}, // Inner card margin on all four sides
     "barHeight": {"$type": "number", "$value": 6}, // Progress bar thickness (compact & expanded)
@@ -55,7 +55,7 @@
     "miniPercentWidth": {"$type": "number", "$value": 26},
     "miniGap": {"$type": "number", "$value": 4},
 
-    // Expanded metric columns (horizontal budget: 12 + 60 + 100 + 6 + 42 + 64 + 12 = 296 <= 300px)
+    // Expanded metric columns (Qt budget with 6px bar-to-% gap: 12 + 60 + 100 + 6 + 42 + 64 + 12 = 296 <= 300px)
     "metricLabelWidth": {"$type": "number", "$value": 60},
     "metricBarWidth": {"$type": "number", "$value": 100},
     "metricPercentWidth": {"$type": "number", "$value": 42},
