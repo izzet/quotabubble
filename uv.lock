@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.11"
 resolution-markers = [
     "python_full_version >= '3.12' and sys_platform == 'emscripten'",
@@ -448,6 +448,15 @@ wheels = [
 ]
 
 [[package]]
+name = "json5"
+version = "0.18.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/54/af/74d109006eee914656c52f2525a999d1b258376faafc469934b8b9ca05ca/json5-0.18.0.tar.gz", hash = "sha256:56bce625b9ca9d43e11ca661161e0ef692103e8eb777dba1afb4779d951bad3c", size = 75438, upload-time = "2026-12-28T20:57:17.089Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/84/7f/dd4154c3570276a08edbc60843c35d18fd97b2befbc8ae2cac51563b90da/json5-0.18.0-py3-none-any.whl", hash = "sha256:7f79a2e2a37c4745dda5441f3b5fdee4eab6b127535a77878948921717c594ce", size = 39122, upload-time = "2026-12-28T20:57:16.249Z" },
+]
+
+[[package]]
 name = "keyring"
 version = "25.7.0"
 source = { registry = "https://pypi.org/simple" }
@@ -856,6 +865,7 @@ dependencies = [
 
 [package.dev-dependencies]
 dev = [
+    { name = "json5" },
     { name = "pyinstaller" },
     { name = "pytest" },
     { name = "pytest-cov" },
@@ -877,6 +887,7 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 dev = [
+    { name = "json5", specifier = ">=0.18.0" },
     { name = "pyinstaller", specifier = ">=6.0" },
     { name = "pytest", specifier = ">=8.0" },
     { name = "pytest-cov", specifier = ">=5.0" },
