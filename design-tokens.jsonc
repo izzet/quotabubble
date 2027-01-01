@@ -1,0 +1,64 @@
+/*
+ * QuotaBubble design tokens (single source of truth for Qt and GNOME Shell).
+ *
+ * Rebuild generated outputs after editing this file:
+ *   uv run python scripts/generate_design_assets.py
+ *
+ * Outputs:
+ *   - src/quotabubble/generated/design_tokens.py     (Qt: #AARRGGBB hex)
+ *   - gnome-shell-extension/generated/design-tokens.js (GJS/Cairo: #RRGGBBAA hex)
+ *
+ * Color alpha is kept as a separate "$alpha" integer (0-255) rather than an
+ * 8-digit hex string because Qt and CSS/GJS disagree on where the alpha byte goes.
+ */
+{
+  "color": {
+    // Card chrome and typography
+    "surface": {"$type": "color", "$value": "#16161a"}, // Bubble & tooltip background
+    "border": {"$type": "color", "$value": "#ffffff", "$alpha": 40}, // ~16% white 1px outline
+    "text": {"$type": "color", "$value": "#ebebf0"}, // Primary labels and percentages
+    "textDim": {"$type": "color", "$value": "#9696a0"}, // Plan, countdowns, and stale text
+    "track": {"$type": "color", "$value": "#ffffff", "$alpha": 34}, // ~13% white empty bar track
+
+    // Solid usage fills (thresholds in presentation/pace.py: <60% ok, >=60% warning, >=85% critical)
+    "ok": {"$type": "color", "$value": "#5ec584"},
+    "warning": {"$type": "color", "$value": "#e8b04a"},
+    "critical": {"$type": "color", "$value": "#e85c54"},
+
+    // Translucent pace-projection fills rendered behind the solid bar (critical uses slightly
+    // higher alpha so red stays distinct from the dark track)
+    "okProjected": {"$type": "color", "$value": "#5ec584", "$alpha": 85}, // ~33%
+    "warningProjected": {"$type": "color", "$value": "#e8b04a", "$alpha": 90}, // ~35%
+    "criticalProjected": {"$type": "color", "$value": "#e85c54", "$alpha": 96} // ~38%
+  },
+
+  // All sizes are in logical pixels.
+  "size": {
+    // Card geometry
+    "compactWidth": {"$type": "number", "$value": 260}, // Minimum compact width; widens for long names
+    "expandedWidth": {"$type": "number", "$value": 300}, // Minimum expanded width; widens if compact view is wider
+    "radius": {"$type": "number", "$value": 14}, // Outer card corner radius
+    "padding": {"$type": "number", "$value": 12}, // Inner card margin on all four sides
+    "barHeight": {"$type": "number", "$value": 6}, // Progress bar thickness (compact & expanded)
+
+    // Row heights and inter-element spacing
+    "compactRowHeight": {"$type": "number", "$value": 26}, // Height of one provider row in compact mode
+    "headerRowHeight": {"$type": "number", "$value": 20}, // Provider header height in expanded mode
+    "metricRowHeight": {"$type": "number", "$value": 22}, // Window/credits/resets row height in expanded mode
+    "providerGap": {"$type": "number", "$value": 6}, // Vertical gap between provider blocks when expanded
+    "nameGap": {"$type": "number", "$value": 12}, // Min gap between provider name and mini-bars in compact mode
+    "compactGroupGap": {"$type": "number", "$value": 8}, // Gap between the two compact mini-bar groups
+
+    // Compact mini-bar columns (one group = 24 + 4 + 32 + 4 + 26 = 90px; two groups + 8px gap = 188px)
+    "miniLabelWidth": {"$type": "number", "$value": 24},
+    "miniBarWidth": {"$type": "number", "$value": 32},
+    "miniPercentWidth": {"$type": "number", "$value": 26},
+    "miniGap": {"$type": "number", "$value": 4},
+
+    // Expanded metric columns (Qt budget with 6px bar-to-% gap: 12 + 60 + 100 + 6 + 42 + 64 + 12 = 296 <= 300px)
+    "metricLabelWidth": {"$type": "number", "$value": 60},
+    "metricBarWidth": {"$type": "number", "$value": 100},
+    "metricPercentWidth": {"$type": "number", "$value": 42},
+    "metricResetWidth": {"$type": "number", "$value": 64}
+  }
+}

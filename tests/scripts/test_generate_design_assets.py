@@ -47,3 +47,25 @@ def test_qt_parses_rendered_color_with_intended_alpha(qapp):
     token = {"$type": "color", "$value": "#ffffff", "$alpha": 34}
     color = QColor(module._render_value(token, alpha_first=True))
     assert (color.red(), color.green(), color.blue(), color.alpha()) == (255, 255, 255, 34)
+
+
+def test_load_tokens_parses_jsonc_comments_and_trailing_commas(tmp_path: Path):
+    sample = tmp_path / "tokens.jsonc"
+    sample.write_text(
+        """/* header comment */
+        {
+          // line comment
+          "color": {
+            "ok": {"$type": "color", "$value": "#5ec584"}, // inline comment
+          },
+        }
+        """,
+        encoding="utf-8",
+    )
+    assert module.load_tokens(sample) == {"color": {"ok": {"$type": "color", "$value": "#5ec584"}}}
+
+
+def test_generated_design_assets_match_design_tokens_jsonc():
+    python_source, gjs_source = module.render_outputs(module.load_tokens())
+    assert module.PYTHON_OUTPUT.read_text(encoding="utf-8") == python_source
+    assert module.GJS_OUTPUT.read_text(encoding="utf-8") == gjs_source

@@ -35,6 +35,6 @@ uv run python scripts/make_store_screenshots.py --plain
 ## Other scripts
 
 - `make_icon.py`: the app icons, run by the release build.
-- `generate_design_assets.py`: code generated from `design-tokens.json`.
+- `generate_design_assets.py`: code generated from `design-tokens.jsonc`.
 - `build_msix.py`, `update_winget.py`: packaging.
 - `check_pr_title.py`: the pull request title check.
