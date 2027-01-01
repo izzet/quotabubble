@@ -7,6 +7,9 @@
 - **Wait for review.** Address review comments by pushing follow-up commits to the same branch.
 - Merge **only after explicit approval**, and **never squash-merge** — use a merge commit (default).
 - **Use Conventional Commit messages** (`feat:`, `fix:`, `perf:`, `chore:`, `docs:`, `ci:` ...). release-please derives the next version and the changelog from them: `feat` bumps the minor version, `fix`/`perf` the patch (we are pre-1.0, so a breaking `!` also only bumps the minor), and `docs`/`chore`/`ci`/`test`/`refactor`/`build` are hidden from the changelog.
+  - **Every visible commit becomes a public changelog bullet** (because we merge with merge commits, never squash). Write `feat:`, `fix:`, `perf:`, and `revert:` subjects for end users with a consistent scope when helpful (`ui`, `settings`, `notifications`, `windows`, `macos`, `linux`, `gnome`, or a provider name like `claude`, `codex`, `antigravity`).
+  - **Hide review follow-ups on unreleased PR code.** When polishing or fixing code introduced in the same PR (not a bug on `main`), use a hidden type (`refactor:` or `chore:`) so the changelog doesn't list "Bug Fixes" for an unreleased feature or split one feature into multiple bullets unnecessarily.
+  - **Keep internal fixes out of `Bug Fixes`.** release-please filters by *type*, not scope: use `ci:`, `chore:`, `docs:`, or `test:` — never `fix(ci):`, `fix(docs):`, or `fix(test):` — for changes that don't affect end users.
 - **Leave the type out of pull request titles** (`Remind before an available reset expires`, not `feat: remind before ...`). The commits inside the PR keep their types. GitHub copies the PR title into the merge commit, and a typed title would list the change in the changelog twice. CI fails a pull request whose title starts with a type (`pr-title.yml`, `scripts/check_pr_title.py`); editing the title re-runs the check, and release-please's own release PR is exempt.
 
 ## Development
