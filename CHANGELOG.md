@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0](https://github.com/izzet/quotabubble/compare/v0.4.1...v0.5.0) (2027-01-01)
+
+
+### Features
+
+* **linux:** turn the GNOME extension on at the first login ([4750d8a](https://github.com/izzet/quotabubble/commit/4750d8af762050981c90343c25d6b80238b13a70))
+
 ## [0.4.1](https://github.com/izzet/quotabubble/compare/v0.4.0...v0.4.1) (2026-12-31)
 
 
